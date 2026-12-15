@@ -87,7 +87,7 @@ def quota(client, what):
 def kinds(): return dict(kinds=core.KINDS, cannot=list(core.UNSUPPORTED), shapes=core.sh.SHAPES, style="medieval illuminated manuscript", unfinished_jobs=len(core.pending()))
 
 
-def guide(): return (ROOT / "README.md").read_text(encoding="utf8")
+def guide(): return (ROOT / "GUIDE.md").read_text(encoding="utf8")
 
 
 def submit(client, r): quota(client, "job"); return brief(core.submit(r, client=client, dedupe=ONCE, limit=MAX_OPEN))

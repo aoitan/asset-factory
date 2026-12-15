@@ -1,6 +1,6 @@
 # アセットファクトリー：使い方と、実装側への要求
 
-2026-12-12時点。エージェントに読ませる英語の説明書は [README.md](README.md)、手順のSkillは [SKILL.md](skill/asset-request/SKILL.md) にあります。受付の起動やトークンの管理は [ADMIN.ja.md](ADMIN.ja.md) にあります。
+2026-12-12時点。エージェントに読ませる英語の説明書は [GUIDE.md](GUIDE.md)、手順のSkillは [SKILL.md](skill/asset-request/SKILL.md) にあります。受付の起動やトークンの管理は [ADMIN.ja.md](ADMIN.ja.md) にあります。
 
 ## 1. できること
 

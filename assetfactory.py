@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""assetfactory: ask for a still game picture, get a transparent PNG. All answers are JSON on stdout. See README.md."""
+"""assetfactory: ask for a still game picture, get a transparent PNG. All answers are JSON on stdout. See GUIDE.md."""
 import argparse, json, pathlib, shutil, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from factory import core
