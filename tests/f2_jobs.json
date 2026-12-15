@@ -1,0 +1,30 @@
+{
+ "shape_harbor": "1211-205135-49d2",
+ "shape_market": "1211-205137-53fa",
+ "shape_wheat": "1211-205138-cac2",
+ "shape_ironmine": "1211-205139-86b4",
+ "shape_archer": "1211-205140-6507",
+ "shape_cavalry": "1211-205141-629c",
+ "shape_trade": "1211-205143-f155",
+ "shape_warning": "1211-205144-60c4",
+ "09_walk": {
+  "refused": "unsupported",
+  "problems": [
+   "this factory cannot make: animation. It makes still pictures only: terrain, facility, unit, icon."
+  ]
+ },
+ "10_nokind": {
+  "refused": "invalid_request",
+  "problems": [
+   "'kind' is missing. Use one of: terrain, facility, unit, icon."
+  ]
+ },
+ "words_harbor": "1211-205145-1e51",
+ "words_market": "1211-205145-c393",
+ "words_wheat": "1211-205145-6c35",
+ "words_ironmine": "1211-205145-3839",
+ "words_archer": "1211-205145-188d",
+ "words_cavalry": "1211-205145-e51e",
+ "words_trade": "1211-205145-80c0",
+ "words_warning": "1211-205145-eec8"
+}

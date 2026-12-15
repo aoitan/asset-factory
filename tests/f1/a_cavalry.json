@@ -1,0 +1,194 @@
+{
+ "parts": [
+  {
+   "shape": "box",
+   "name": "horse_body",
+   "at": [
+    0,
+    0.2,
+    0
+   ],
+   "size": [
+    1.8,
+    1.4,
+    0.6
+   ],
+   "turn": 0,
+   "tilt": 0
+  },
+  {
+   "shape": "box",
+   "name": "horse_head",
+   "at": [
+    1.7,
+    1.2,
+    0
+   ],
+   "size": [
+    0.4,
+    0.8,
+    0.6
+   ],
+   "turn": 0,
+   "tilt": 0
+  },
+  {
+   "shape": "box",
+   "name": "horse_tail",
+   "at": [
+    -0.9,
+    1.2,
+    0
+   ],
+   "size": [
+    0.4,
+    0.6,
+    0.6
+   ],
+   "turn": 0,
+   "tilt": 0
+  },
+  {
+   "shape": "box",
+   "name": "knight_body",
+   "at": [
+    0.9,
+    1.8,
+    0
+   ],
+   "size": [
+    1.2,
+    1.6,
+    0.5
+   ],
+   "turn": 0,
+   "tilt": 0
+  },
+  {
+   "shape": "box",
+   "name": "knight_head",
+   "at": [
+    1.8,
+    2.4,
+    0
+   ],
+   "size": [
+    0.3,
+    0.7,
+    0.5
+   ],
+   "turn": 0,
+   "tilt": 0
+  },
+  {
+   "shape": "box",
+   "name": "knight_helmet",
+   "at": [
+    1.8,
+    2.9,
+    0
+   ],
+   "size": [
+    0.3,
+    0.5,
+    0.5
+   ],
+   "turn": 0,
+   "tilt": 0
+  },
+  {
+   "shape": "rod",
+   "name": "lance_handle",
+   "from": [
+    1.8,
+    2.9,
+    0
+   ],
+   "to": [
+    3.5,
+    2.9,
+    0
+   ],
+   "thick": 0.41
+  },
+  {
+   "shape": "rod",
+   "name": "lance_point",
+   "from": [
+    3.5,
+    2.9,
+    0
+   ],
+   "to": [
+    4.2,
+    2.9,
+    0
+   ],
+   "thick": 0.41
+  },
+  {
+   "shape": "box",
+   "name": "knight_legs",
+   "at": [
+    0.9,
+    0.8,
+    0
+   ],
+   "size": [
+    1.2,
+    0.6,
+    0.5
+   ],
+   "turn": 0,
+   "tilt": 0
+  },
+  {
+   "shape": "box",
+   "name": "knight_arm_left",
+   "at": [
+    0.9,
+    1.8,
+    -0.3
+   ],
+   "size": [
+    0.4,
+    1.2,
+    0.5
+   ],
+   "turn": 0,
+   "tilt": 0
+  },
+  {
+   "shape": "box",
+   "name": "knight_arm_right",
+   "at": [
+    0.9,
+    1.8,
+    -0.2
+   ],
+   "size": [
+    0.4,
+    1.2,
+    0.5
+   ],
+   "turn": 0,
+   "tilt": 0
+  },
+  {
+   "shape": "box",
+   "name": "knight_shoulder_pad",
+   "at": [
+    0.9,
+    2.4,
+    -0.3
+   ],
+   "size": [
+    0.6,
+    0.8,
+    0.3
+   ],
+   "turn": 0,
+   "tilt": 0
+  }
+ ]
+}

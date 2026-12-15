@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "assets": {
+      "type": "http",
+      "url": "${ASSET_FACTORY_URL}/mcp",
+      "headers": {"Authorization": "Bearer ${ASSET_FACTORY_TOKEN}"}
+    }
+  }
+}

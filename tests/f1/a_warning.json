@@ -1,0 +1,49 @@
+{
+ "parts": [
+  {
+   "shape": "cone",
+   "name": "warning_base",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "size": [
+    1.2,
+    1.2,
+    1.2
+   ],
+   "turn": 45
+  },
+  {
+   "shape": "cone",
+   "name": "warning_triangle",
+   "at": [
+    0,
+    1.2,
+    0
+   ],
+   "size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "turn": 45
+  },
+  {
+   "shape": "rod",
+   "name": "exclamation_mark",
+   "from": [
+    0,
+    2.2,
+    0
+   ],
+   "to": [
+    0,
+    3.0,
+    0
+   ],
+   "thick": 0.29
+  }
+ ]
+}

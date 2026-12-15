@@ -1,0 +1,152 @@
+{
+ "parts": [
+  {
+   "shape": "cylinder",
+   "name": "coin_base",
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "size": [
+    0.6,
+    0.1,
+    0.6
+   ]
+  },
+  {
+   "shape": "cylinder",
+   "name": "gold_coin",
+   "at": [
+    0,
+    0.12,
+    0
+   ],
+   "size": [
+    0.5,
+    0.15,
+    0.5
+   ]
+  },
+  {
+   "shape": "rod",
+   "name": "arrow_left_start",
+   "from": [
+    -0.3,
+    0.2,
+    0
+   ],
+   "to": [
+    -0.8,
+    0.2,
+    0.4
+   ],
+   "thick": 0.16
+  },
+  {
+   "shape": "rod",
+   "name": "arrow_left_curve_1",
+   "from": [
+    -0.8,
+    0.2,
+    0.4
+   ],
+   "to": [
+    -0.6,
+    0.2,
+    0.7
+   ],
+   "thick": 0.16
+  },
+  {
+   "shape": "rod",
+   "name": "arrow_left_curve_2",
+   "from": [
+    -0.6,
+    0.2,
+    0.7
+   ],
+   "to": [
+    -0.3,
+    0.2,
+    0.9
+   ],
+   "thick": 0.16
+  },
+  {
+   "shape": "rod",
+   "name": "arrow_left_end",
+   "from": [
+    -0.3,
+    0.2,
+    0.9
+   ],
+   "to": [
+    -0.3,
+    0.2,
+    0.4
+   ],
+   "thick": 0.16
+  },
+  {
+   "shape": "rod",
+   "name": "arrow_right_start",
+   "from": [
+    0.3,
+    0.2,
+    0
+   ],
+   "to": [
+    0.8,
+    0.2,
+    -0.4
+   ],
+   "thick": 0.16
+  },
+  {
+   "shape": "rod",
+   "name": "arrow_right_curve_1",
+   "from": [
+    0.8,
+    0.2,
+    -0.4
+   ],
+   "to": [
+    0.6,
+    0.2,
+    -0.7
+   ],
+   "thick": 0.16
+  },
+  {
+   "shape": "rod",
+   "name": "arrow_right_curve_2",
+   "from": [
+    0.6,
+    0.2,
+    -0.7
+   ],
+   "to": [
+    0.3,
+    0.2,
+    -0.9
+   ],
+   "thick": 0.16
+  },
+  {
+   "shape": "rod",
+   "name": "arrow_right_end",
+   "from": [
+    0.3,
+    0.2,
+    -0.9
+   ],
+   "to": [
+    0.3,
+    0.2,
+    -0.4
+   ],
+   "thick": 0.16
+  }
+ ]
+}

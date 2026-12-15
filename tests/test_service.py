@@ -1,0 +1,32 @@
+"""受付の権限と上限のテスト(GPUなし): .venv/Scripts/python tests/test_service.py"""
+import sys, pathlib, tempfile, json, asyncio, unittest, warnings; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent)); warnings.simplefilter("ignore", ResourceWarning)
+from factory import core, service as sv
+T = pathlib.Path(tempfile.mkdtemp()); core.JOBS = T / "jobs"; core.JOBS.mkdir(); core.ROOT = T; core.wake = lambda: None; sv.SEC = T / "private/server.json"; sv.LOG = T / "access.log"
+W = json.loads((pathlib.Path(__file__).parent / "well.json").read_text(encoding="utf8"))
+sys.path.insert(0, str(pathlib.Path(__file__).parent)); import test_core; test_core.core.JOBS = core.JOBS
+
+
+class Case(unittest.TestCase):
+    def refuse(self, code, f, *a):
+        with self.assertRaises(core.Refused) as e: f(*a)
+        self.assertEqual(e.exception.code, code); return e.exception.problems
+
+    def test_tokens_see_only_their_jobs(self):
+        a = sv.submit("pc-a", dict(W, seed=1))["id"]; test_core.finish(a)
+        self.assertEqual(sv.fetch("pc-a", a)[0]["id"], a); self.assertEqual(asyncio.run(sv.wait("pc-a", [a], 0))["jobs"][0]["id"], a)
+        p1 = self.refuse("not_found", sv.fetch, "pc-b", a); p2 = self.refuse("not_found", sv.fetch, "pc-b", "nope"); self.assertEqual(p1[0].replace(a, "X"), p2[0].replace("nope", "X"))   # あるかどうかも分からない
+        self.refuse("not_found", sv.revise, "pc-b", a, {"seed": 2}); self.refuse("not_found", lambda: asyncio.run(sv.wait("pc-b", [a], 0)))
+        b = sv.submit("pc-b", dict(W, seed=1))["id"]; self.assertNotEqual(a, b); self.assertEqual(sv.submit("pc-a", dict(W, seed=1))["id"], a)   # 同じ依頼でも、別のトークンとは共有しない
+        self.refuse("not_found", sv.fetch, "pc-a", "../private")
+
+    def test_limits(self):
+        for n in range(sv.MAX_OPEN): sv.submit("busy", dict(W, seed=100 + n))
+        self.refuse("too_many_jobs", sv.submit, "busy", dict(W, seed=99)); sv.submit("calm", dict(W, seed=99))
+        old = sv.RATE["job"]; sv.RATE["job"] = (3, 3600)
+        try:
+            for n in range(3): sv.quota("fast", "job")
+            p = self.refuse("rate_limited", sv.quota, "fast", "job"); self.assertIn("60 minutes", p[0]); sv.quota("slow", "job")
+        finally: sv.RATE["job"] = old
+
+
+if __name__ == "__main__": unittest.main(warnings="ignore")

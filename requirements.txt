@@ -1,0 +1,6 @@
+numpy==1.26.4
+pillow==10.2.0
+scipy==1.11.4
+psutil==5.9.8
+uvicorn==0.56.0
+mcp==2.3.0

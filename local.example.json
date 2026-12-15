@@ -1,0 +1,6 @@
+{
+ "comfy_dir": "~/ComfyUI_windows_portable",
+ "comfy_port": 8188,
+ "ollama_url": "http://127.0.0.1:11434",
+ "vlm": "qwen3.5:9b"
+}

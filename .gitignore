@@ -1,0 +1,6 @@
+.venv/
+jobs/
+work/
+__pycache__/
+*.tmp
+private/
