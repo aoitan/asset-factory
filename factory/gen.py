@@ -21,8 +21,27 @@ def vram_free():
     return int(o.split()[0])
 
 
+class GpuLock:
+    """同じGPUを使うほかの工場と、画像サーバーを動かす間だけ取り合う鍵。持っているプロセスが終われば、OSが外す"""
+    def __init__(self): self.f = None
+
+    def take(self):
+        import msvcrt
+        if self.f: return True
+        GPU_LOCK.parent.mkdir(parents=True, exist_ok=True); f = open(GPU_LOCK, "a+b")
+        try: f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1); self.f = f; return True
+        except OSError: f.close(); return False
+
+    def drop(self):
+        import msvcrt
+        if not self.f: return
+        try: self.f.seek(0); msvcrt.locking(self.f.fileno(), msvcrt.LK_UNLCK, 1)
+        except OSError: pass
+        self.f.close(); self.f = None
+
+
 class Comfy:
-    def __init__(self): self.p = None
+    def __init__(self): self.p = None; self.lock = GpuLock()
 
     def call(self, path, data=None, timeout=30):
         q = ur.Request(f"http://127.0.0.1:{COMFY_PORT}{path}", data=None if data is None else json.dumps(data).encode(), headers={"Content-Type": "application/json"})
@@ -30,7 +49,16 @@ class Comfy:
 
     def start(self, note=lambda s: None, wait=GPU_WAIT_S):
         if self.p and self.p.poll() is None: return
+        try: self._start(note, wait)
+        except BaseException:
+            if not (self.p and self.p.poll() is None): self.p = None; self.lock.drop()   # 起動できなかったら、鍵をすぐ返す
+            raise
+
+    def _start(self, note, wait):
         t = time.time()
+        while not self.lock.take():
+            if time.time() - t > wait: raise Busy(f"GPU is in use by another factory on this computer and did not become free within {wait}s")
+            note("waiting_gpu"); time.sleep(5)
         while vram_free() < NEED_FREE_MIB:
             if time.time() - t > wait: raise Busy(f"GPU is in use by another program ({vram_free()} MiB free, {NEED_FREE_MIB} needed) and did not become free within {wait}s")
             note("waiting_gpu"); time.sleep(5)
@@ -53,7 +81,7 @@ class Comfy:
             self.p.terminate()
             try: self.p.wait(20)
             except subprocess.TimeoutExpired: self.p.kill()
-        self.p = None; (ROOT / "work/comfy.pid").unlink(missing_ok=True)
+        self.p = None; (ROOT / "work/comfy.pid").unlink(missing_ok=True); self.lock.drop()
 
     def free(self):
         if self.p and self.p.poll() is None:

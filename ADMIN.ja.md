@@ -59,10 +59,37 @@ Windows、NVIDIAのGPU（12GB程度）、Tailscaleが前提。
 
 上限に当たると `rate_limited` か `too_many_jobs` で断り、待つ時間を返す。上限は `factory/service.py` の `RATE` と `MAX_OPEN` で変えられる。
 
+## staging（別のPCで直したコードを、このPCで試す）
+
+本番とは別のフォルダで、GitHubの `staging` ブランチを動かす。依頼・トークン・作業ファイルは本番と共有しない。
+
+| | 本番 | staging |
+|---|---|---|
+| フォルダ | `asset-factory` | `asset-factory-staging`（GitHubから取り込んだもの） |
+| 版 | 手で更新した `main` | `staging` ブランチ。5分ごとに自動で追う |
+| 受付 | ポート8200、`/assets` | ポート8201、`/assets-staging` |
+| ComfyUI | ポート8199 | ポート8198（同じComfyUIを使う） |
+| タスク | `AssetFactory` | `AssetFactoryStaging`、`AssetFactoryStagingDeploy` |
+
+**GPUの順番**：両方の `private\local.json` の `gpu_lock` が同じファイルを指している。画像サーバーを動かしている間はその鍵を持ち、もう一方は `waiting_gpu` で待つ。
+
+**流れ**：作業ブランチにpush → `staging` 宛てにプルリクエスト → 人がマージ → 5分以内に載る（`/v1/health` の `commit` で確かめる） → `/assets-staging` で試す → よければ `staging` から `main` にプルリクエスト → 本番の更新は今までどおり手で。
+
+**自動で取り込まない版**（[deploy.py](deploy.py) の説明のとおり。理由は `work\deploy.log`）：
+- 今の版からまっすぐ先に進んでいない（歴史の書き換え）
+- `staging` 宛てのマージ済みプルリクエストでできた版ではない
+- `requirements*.txt`・`install.ps1`・`deploy.py`・`.gitignore` を変えている。中身を確かめてから、stagingのフォルダで `.venv\Scripts\python deploy.py --accept` を実行する（部品が変わったときは、その前に `.venv\Scripts\pip install -r requirements.lock.txt`）
+- 自動テストが通らない（元の版に戻る）
+
+作業中の依頼があるときは、取り込みを次の回に回す。
+
+**GitHubの設定**：`main` と `staging` に ruleset をかけてある（プルリクエストなしの変更・強制push・削除を禁止。例外なし。承認は0）。そのため、このPCから `main` に直接pushすることもできない。
+GitHubは、あなたの認証で動くエージェントとあなたを区別できない。pushできるトークン（Fine-grained PATの Contents: write）は、GitHubの説明ではプルリクエストのマージもできる。エージェントにマージさせないためには、エージェント用に別のGitHubアカウント（機械用アカウント）を作り、このリポジトリへの書き込み権限を与えない。エージェントは自分のフォークにpushしてプルリクエストを出し、マージは人がする。
+
 ## 元に戻す
 
-1. 公開をやめる：`tailscale serve --https=443 --set-path=/assets off`（ほかの公開先は残る）
-2. 自動起動をやめる：`Unregister-ScheduledTask AssetFactory`
+1. 公開をやめる：`tailscale serve --https=443 --set-path=/assets off`（ほかの公開先は残る）。stagingは `--set-path=/assets-staging off`
+2. 自動起動をやめる：`Unregister-ScheduledTask AssetFactory`。stagingは `AssetFactoryStaging` と `AssetFactoryStagingDeploy`
 
 `tailscale funnel` は使わないこと。インターネット全体に公開される。
 `tailscale serve reset` も使わないこと。ほかの公開先まで消える。

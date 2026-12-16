@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """受付: HTTP API と MCP。127.0.0.1 だけで待つ。 使い方は ADMIN.ja.md"""
-import argparse, asyncio, base64, contextlib, functools, io, json, pathlib, sys, urllib.parse
+import argparse, asyncio, base64, contextlib, functools, io, json, pathlib, subprocess, sys, urllib.parse
 ROOT = pathlib.Path(__file__).resolve().parent; sys.path.insert(0, str(ROOT))
 if sys.stderr is None:     # pythonw(画面なし)で動くとき。ほかの部品が記録を始める前に、出し先を決める
     (ROOT / "work").mkdir(exist_ok=True); sys.stdout = sys.stderr = open(ROOT / "work/server.log", "a", encoding="utf8", buffering=1)
@@ -78,7 +78,13 @@ async def h_wait(q, c):
 @api
 async def h_fetch(q, c):
     i = q.path_params["id"]; o = allowed(await body(q, True), "candidate", "allow_rejected", "civ_rgb", "tile_rgb"); return (await run(c, "fetch", i if i.isascii() and len(i) < 30 and "\t" not in i and "\n" not in i else "?", sv.fetch, c, i, **o))[0]
-async def h_health(q): return JSONResponse(dict(ok=True))
+def _commit():
+    try: return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=10).stdout.strip() or None
+    except OSError: return None
+COMMIT = _commit()
+
+
+async def h_health(q): return JSONResponse(dict(ok=True, commit=COMMIT))
 async def h_file(q):
     p = await asyncio.to_thread(sv.opened, q.path_params["token"], q.path_params["name"])
     return FileResponse(p, headers={"Cache-Control": "no-store"}) if p else JSONResponse(dict(refused="bad_or_expired_url", problems=["this download URL is wrong or older than 30 minutes. Call fetch again."]), 403)

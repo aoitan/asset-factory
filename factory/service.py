@@ -4,7 +4,7 @@ from . import core
 from .config import ROOT
 
 SEC, LOG = ROOT / "private/server.json", ROOT / "work/access.log"
-HOST, PORT = "127.0.0.1", int(os.environ.get("AF_PORT", 8200))
+HOST = "127.0.0.1"; from .config import PORT
 MAX_BODY, MAX_OPEN, MAX_WAIT, URL_LIFE = 256 * 1024, 8, 45, 1800
 RATE = dict(job=(30, 3600), preview=(120, 3600), fetch=(240, 3600), call=(1200, 3600))   # トークンごと: (回数, 秒)
 _used = collections.defaultdict(collections.deque)

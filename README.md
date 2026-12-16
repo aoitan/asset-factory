@@ -51,6 +51,10 @@ mkdir private; copy local.example.json private\local.json     # then edit: Comfy
 
 `private/` holds the URL-signing key, token hashes and machine settings and is never committed. Details are in [ADMIN.ja.md](ADMIN.ja.md).
 
+## Development and staging
+
+`main` and `staging` are protected: changes go through pull requests only. A second copy of the factory on the same PC follows the `staging` branch: `deploy.py` runs every 5 minutes and takes a new `staging` commit only if it is a fast-forward, the result of a merged pull request, passes the unit tests, and does not change dependencies or the deploy itself (those need a person). Both copies share one GPU through a lock file. `/v1/health` reports the running commit. Generation can only be tested on that PC; shape previews and unit tests run anywhere with Python.
+
 ## Layout
 
 | path | what |

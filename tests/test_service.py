@@ -28,5 +28,15 @@ class Case(unittest.TestCase):
             p = self.refuse("rate_limited", sv.quota, "fast", "job"); self.assertIn("60 minutes", p[0]); sv.quota("slow", "job")
         finally: sv.RATE["job"] = old
 
+    def test_gpu_lock_is_shared_between_processes(self):
+        import subprocess
+        from factory import gen
+        old = gen.GPU_LOCK; gen.GPU_LOCK = T / "gpu.lock"; a = gen.GpuLock()
+        other = [sys.executable, "-c", f"import sys; sys.path.insert(0, {str(pathlib.Path(__file__).resolve().parent.parent)!r}); from factory import gen; import pathlib; gen.GPU_LOCK = pathlib.Path({str(T / 'gpu.lock')!r}); print(gen.GpuLock().take())"]
+        try:
+            self.assertTrue(a.take()); self.assertEqual(subprocess.run(other, capture_output=True, text=True).stdout.strip(), "False")
+            a.drop(); self.assertEqual(subprocess.run(other, capture_output=True, text=True).stdout.strip(), "True")
+        finally: a.drop(); gen.GPU_LOCK = old
+
 
 if __name__ == "__main__": unittest.main(warnings="ignore")
