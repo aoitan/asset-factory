@@ -91,6 +91,8 @@ GitHubは、あなたの認証で動くエージェントとあなたを区別�
 1. 公開をやめる：`tailscale serve --https=443 --set-path=/assets off`（ほかの公開先は残る）。stagingは `--set-path=/assets-staging off`
 2. 自動起動をやめる：`Unregister-ScheduledTask AssetFactory`。stagingは `AssetFactoryStaging` と `AssetFactoryStagingDeploy`
 
+Git Bashから `tailscale serve` を打つときは、先に `export MSYS_NO_PATHCONV=1` とする。しないと `/assets-staging` が `C:/Program Files/Git/assets-staging` に書き換えられる。
+
 `tailscale funnel` は使わないこと。インターネット全体に公開される。
 `tailscale serve reset` も使わないこと。ほかの公開先まで消える。
 
