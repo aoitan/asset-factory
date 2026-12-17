@@ -37,7 +37,7 @@ def main():
         elif x.cmd == "status": o = brief(core.status(x.id))
         elif x.cmd == "wait": e = time.time() + x.timeout; o = [brief(wait(i, max(0, e - time.time()))) for i in x.id]; o = o if len(o) > 1 else o[0]
         else:
-            f = core.fetch(x.id, x.candidate, x.allow_rejected, x.civ_rgb, x.tile_rgb, dict(long_side=x.ship_long, max_kb=x.ship_kb) if x.ship_long else None); out = pathlib.Path(x.out); out.mkdir(parents=True, exist_ok=True)
+            f = core.fetch(x.id, x.candidate, x.allow_rejected, x.civ_rgb, x.tile_rgb, dict(long_side=x.ship_long, max_kb=x.ship_kb) if x.ship_long is not None else None); out = pathlib.Path(x.out); out.mkdir(parents=True, exist_ok=True)
             for n, p in f["files"].items(): shutil.copy(p, out / n)
             o = {k: f[k] for k in ("id", "state", "candidate", "candidate_ok", "note", "ship") if k in f} | dict(files=sorted(f["files"]), out=str(out))
         if any(y.get("state") in ("rejected", "error") for y in (o if isinstance(o, list) else [o])) and not (x.cmd == "fetch" and (x.allow_rejected or f["candidate_ok"])): code = 1

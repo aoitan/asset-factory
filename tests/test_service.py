@@ -40,6 +40,8 @@ class Case(unittest.TestCase):
         self.assertIn("60 times", self.refuse("rate_limited", sv.quota, "big", "job", 60)[0])
         for n in range(30): sv.quota("small", "job", 30)
         self.refuse("rate_limited", sv.quota, "small", "job", 30); sv._used.clear()
+        q = sv._used[("lowered", "job")]; now = sv.time.time(); q.extend([now - 3000] * 30 + [now - 60] * 30)   # 60回の上限を30回に下げた直後
+        p = self.refuse("rate_limited", sv.quota, "lowered", "job", 30)[0]; self.assertIn("60 times", p); self.assertIn("Wait 60 minutes", p); sv._used.clear()
 
     def test_gpu_lock_is_shared_between_processes(self):
         import subprocess

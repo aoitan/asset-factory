@@ -87,7 +87,7 @@ def quota(client, what, n=None):
     n, per = n or RATE[what][0], RATE[what][1]; q = _used[(client, what)]; now = time.time()
     with _l:
         while q and q[0] < now - per: q.popleft()
-        if len(q) >= n: raise core.Refused("rate_limited", [f"this token used '{what}' {n} times in the last {per // 60} minutes. Wait {int(q[0] + per - now) // 60 + 1} minutes."])
+        if len(q) >= n: raise core.Refused("rate_limited", [f"this token used '{what}' {len(q)} times in the last {per // 60} minutes (limit {n}). Wait {int(q[-n] + per - now) // 60 + 1} minutes."])   # q[-n] が消えると n 未満になる（上限を下げた後も正しい）
         q.append(now)
 
 
