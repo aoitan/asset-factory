@@ -59,3 +59,24 @@ def machine_checks(r, img, sil, info, want_sil):
         L = lab(np.array(img.convert("RGB")).astype(float)); d = float(np.linalg.norm(L[_rock].mean(0) - _ref)); cov = float((sil & _rock).sum() / _rock.sum())
         add("island_kept", cov > .97, f"island underside covered {cov:.2f}", "The island changed shape. Change the seed."); add("palette", d < 7, f"color distance from the standard island {d:.1f}", "Change the seed.")
     return o
+
+
+def ship(im, anchor, long_side, max_bytes):
+    """配布用: 余白を切り、長辺を long_side にし、max_bytes 以下の PNG にする。(PNGのバイト列, 説明)
+    縮め方は、そのまま -> 256色 -> 128色 -> 64色 の順に試し、それでも入らなければ長辺を1割ずつ小さくする"""
+    import io
+    im = im.convert("RGBA"); box = im.getchannel("A").point(lambda v: 255 * (v > 20)).getbbox() or (0, 0, *im.size)
+    im = im.crop(box); steps = [f"trimmed the empty margin: {im.width}x{im.height}"]; side = min(long_side, max(im.size))
+    if side < long_side: steps.append(f"not enlarged: the picture is only {side} px on its long side")
+    while True:
+        sc = side / max(im.size); t = np.array(im.resize((max(1, round(im.width * sc)), max(1, round(im.height * sc))), Image.LANCZOS))
+        t[t[..., 3] == 0] = 0; t = Image.fromarray(t)   # 見えない画素の色を消す（迷い色をなくし、小さくもなる）
+        for colors in (None, 256, 128, 64):
+            q = t if colors is None else t.quantize(colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.FLOYDSTEINBERG)
+            b = io.BytesIO(); q.save(b, "PNG", optimize=True); n = b.tell()
+            if n <= max_bytes or (colors == 64 and side <= 16):
+                if colors: steps.append(f"reduced to {colors} colors")
+                if n > max_bytes: steps.append("could not get under the size limit")
+                return b.getvalue(), dict(width=t.width, height=t.height, kb=round(n / 1024, 1), colors=colors or "all", scale=round(sc, 4),
+                                          anchor=[round((anchor[0] - box[0]) * sc, 1), round((anchor[1] - box[1]) * sc, 1)], steps=steps)
+        new = max(16, int(side * .9)); steps.append(f"{side} px did not fit even with 64 colors; long side {new} px"); side = new

@@ -148,10 +148,19 @@ def rgb(v, name):
     raise Refused("invalid_request", [f"'{name}' must be [r,g,b] from 0 to 255, or a text like '#1e46be'."])
 
 
-def fetch(i, candidate=None, allow_rejected=False, civ_rgb=None, tile_rgb=None):
+def ship_opts(v):
+    """fetch の ship: {"long_side": 16〜1024, "max_kb": 8〜1024（既定80）}"""
+    if v is None: return None
+    if not isinstance(v, dict) or set(v) - {"long_side", "max_kb"} or "long_side" not in v: raise Refused("invalid_request", ["'ship' must be {\"long_side\": 16-1024, \"max_kb\": 8-1024 (default 80)}."])
+    o = dict(long_side=v["long_side"], max_kb=v.get("max_kb", 80))
+    if not all(type(x) is int for x in o.values()) or not 16 <= o["long_side"] <= 1024 or not 8 <= o["max_kb"] <= 1024: raise Refused("invalid_request", ["'ship': long_side must be a whole number from 16 to 1024, max_kb from 8 to 1024."])
+    return o
+
+
+def fetch(i, candidate=None, allow_rejected=False, civ_rgb=None, tile_rgb=None, ship=None):
     """受け取り。files は {渡す名前: このPCでの場所}"""
     from . import image
-    civ_rgb, tile_rgb = rgb(civ_rgb, "civ_rgb"), rgb(tile_rgb, "tile_rgb"); d = jp(i); s = status(i)
+    civ_rgb, tile_rgb, ship = rgb(civ_rgb, "civ_rgb"), rgb(tile_rgb, "tile_rgb"), ship_opts(ship); d = jp(i); s = status(i)
     if s["state"] == "error": raise Refused("job_failed", [f"the job ended with an error: {s.get('error')}. {s.get('hint', '')}"])
     if s["state"] not in DONE: raise Refused("not_ready", [f"job is {s['state']}. Wait for it first."])
     r, man = read(d / "request.json"), read(d / "manifest.json"); ns = {c["n"]: c for c in man["candidates"]}; n = s["best"] if candidate is None else candidate
@@ -180,6 +189,10 @@ def fetch(i, candidate=None, allow_rejected=False, civ_rgb=None, tile_rgb=None):
             p = v / f"tile_{bytes(tile_rgb).hex()}_{bytes(civ_rgb).hex() if civ_rgb else 'x'}.png"
             if not p.exists(): flat_tile(Image.open(full).convert("RGBA"), man, r["kind"], tile_rgb).save(p)
             files["on_tile.png"] = p
+        if ship:
+            p = v / f"ship_{ship['long_side']}_{ship['max_kb']}_{bytes(civ_rgb).hex() if civ_rgb else 'x'}.png"; pj = p.with_suffix(".json")
+            if not pj.exists(): b, info = image.ship(Image.open(full), man["anchor"], ship["long_side"], ship["max_kb"] * 1024); p.write_bytes(b); write(pj, info)
+            files["image_ship.png"] = p; out["ship"] = read(pj)
     out["manifest"] = man; return out
 
 

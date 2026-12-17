@@ -45,6 +45,18 @@ class Case(unittest.TestCase):
         t = core.fetch(i, civ_rgb="#1e46be", tile_rgb=[220, 200, 90]); self.assertIn("on_tile.png", t["files"]); q = np.array(Image.open(t["files"]["image_civ.png"])); o = np.array(Image.open(t["files"]["image.png"])); self.assertGreater(q[50, 100, 2], q[50, 100, 0]); self.assertTrue((q[350, 100] == o[350, 100]).all()); self.assertEqual(Image.open(t["files"]["image_small_civ.png"]).size, Image.open(t["files"]["image_small.png"]).size)
         for x in ("red", [1, 2], [1, 2, 300], "../../a"): self.refuse("invalid_request", core.fetch, i, civ_rgb=x)
 
+    def test_ship(self):
+        import io
+        i = core.submit(dict(WELL, seed=72))["id"]; finish(i); a = core.fetch(i, ship=dict(long_side=160)); s = a["ship"]; p = a["files"]["image_ship.png"]
+        im = Image.open(p); self.assertEqual(max(im.size), 160); self.assertLessEqual(p.stat().st_size, 80 * 1024); self.assertEqual((s["width"], s["height"]), im.size)
+        al = np.array(im.convert("RGBA"))[..., 3]; self.assertTrue(al[0].any() and al[:, 0].any() and al[-1].any() and al[:, -1].any())   # 余白なし
+        self.assertEqual(core.fetch(i, ship=dict(long_side=160))["ship"], s)   # 2回目は同じもの
+        big = core.fetch(i, ship=dict(long_side=5000 // 5))["ship"]; self.assertIn("not enlarged", " ".join(big["steps"]))
+        for x in (dict(long_side=8), dict(max_kb=80), dict(long_side=100, max_kb=2), dict(long_side=100, x=1), dict(long_side="100"), 100): self.refuse("invalid_request", core.fetch, i, ship=x)
+        n = np.random.default_rng(1).integers(0, 255, (700, 700, 4), np.uint8); n[..., 3] = 255   # 縮めにくい絵
+        b, info = image.ship(Image.fromarray(n), (350, 700), 600, 30 * 1024); self.assertLessEqual(len(b), 30 * 1024); self.assertLess(max(info["width"], info["height"]), 600); self.assertEqual(info["colors"], 64)
+        q = Image.open(io.BytesIO(b)).convert("RGBA"); self.assertEqual((q.width, q.height), (info["width"], info["height"])); self.assertAlmostEqual(info["anchor"][1], q.height, delta=1)
+
     def test_rejected(self):
         i = core.submit(dict(WELL, seed=71))["id"]; finish(i, (False, False)); self.assertNotIn("image.png", core.fetch(i)["files"]); self.assertIn("image.png", core.fetch(i, allow_rejected=True)["files"])
 

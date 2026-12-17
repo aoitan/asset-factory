@@ -28,6 +28,19 @@ class Case(unittest.TestCase):
             p = self.refuse("rate_limited", sv.quota, "fast", "job"); self.assertIn("60 minutes", p[0]); sv.quota("slow", "job")
         finally: sv.RATE["job"] = old
 
+    def test_limits_per_token(self):
+        c = sv.conf(); c["tokens"].update(big="x", small="y"); c["limits"] = dict(big=dict(open=16, jobs_per_hour=60)); sv.save(c)
+        self.assertEqual(sv.limits("big"), dict(open=16, jobs_per_hour=60)); self.assertEqual(sv.limits("small"), dict(open=8, jobs_per_hour=30))
+        for n in range(16): sv.submit("big", dict(W, seed=300 + n))
+        self.assertIn("16 unfinished", self.refuse("too_many_jobs", sv.submit, "big", dict(W, seed=399))[0])
+        for n in range(8): sv.submit("small", dict(W, seed=400 + n))
+        self.assertIn("8 unfinished", self.refuse("too_many_jobs", sv.submit, "small", dict(W, seed=499))[0])
+        sv._used.clear()
+        for n in range(60): sv.quota("big", "job", sv.limits("big")["jobs_per_hour"])
+        self.assertIn("60 times", self.refuse("rate_limited", sv.quota, "big", "job", 60)[0])
+        for n in range(30): sv.quota("small", "job", 30)
+        self.refuse("rate_limited", sv.quota, "small", "job", 30); sv._used.clear()
+
     def test_gpu_lock_is_shared_between_processes(self):
         import subprocess
         from factory import gen
