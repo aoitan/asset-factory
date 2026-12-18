@@ -77,7 +77,7 @@ async def h_wait(q, c):
     sv.quota(c, "call"); return await sv.wait(c, [i for i in q.query_params.get("ids", "").split(",") if i], sec if sec == sec else 0)
 @api
 async def h_fetch(q, c):
-    i = q.path_params["id"]; o = allowed(await body(q, True), "candidate", "allow_rejected", "civ_rgb", "tile_rgb"); return (await run(c, "fetch", i if i.isascii() and len(i) < 30 and "\t" not in i and "\n" not in i else "?", sv.fetch, c, i, **o))[0]
+    i = q.path_params["id"]; o = allowed(await body(q, True), "candidate", "allow_rejected", "civ_rgb", "tile_rgb", "ship"); return (await run(c, "fetch", i if i.isascii() and len(i) < 30 and "\t" not in i and "\n" not in i else "?", sv.fetch, c, i, **o))[0]
 def _commit():
     try: return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=10).stdout.strip() or None
     except OSError: return None
@@ -144,9 +144,9 @@ async def asset_wait(c, ids: list[str], seconds: int = 45):
 
 
 @tool
-async def asset_fetch(c, id: str, candidate: int | None = None, allow_rejected: bool = False, civ_rgb: list[int] | None = None, tile_rgb: list[int] | None = None):
-    """Finished pictures. Shows the sheet with all candidates and gives download URLs for the files (save them with curl; the URLs need no token and work for 30 minutes). `candidate`: take another one than the best. `civ_rgb` [r,g,b]: also a copy recolored for one side. `tile_rgb`: also a sample at real size on a tile of that color."""
-    o, f = await run(c, "fetch", id if id.isascii() and len(id) < 30 and id.isprintable() else "?", sv.fetch, c, id, candidate, allow_rejected, civ_rgb, tile_rgb)
+async def asset_fetch(c, id: str, candidate: int | None = None, allow_rejected: bool = False, civ_rgb: list[int] | None = None, tile_rgb: list[int] | None = None, ship: dict | None = None):
+    """Finished pictures. Shows the sheet with all candidates and gives download URLs for the files (save them with curl; the URLs need no token and work for 30 minutes). `candidate`: take another one than the best. `civ_rgb` [r,g,b]: also a copy recolored for one side. `tile_rgb`: also a sample at real size on a tile of that color. `ship` {"long_side": px, "max_kb": 80}: also image_ship.png, the file to put into the game: empty margin cut, long side scaled, under max_kb; the answer's `ship` says its anchor and how it was made smaller."""
+    o, f = await run(c, "fetch", id if id.isascii() and len(id) < 30 and id.isprintable() else "?", sv.fetch, c, id, candidate, allow_rejected, civ_rgb, tile_rgb, ship)
     return (o, *[small(f[n]) for n in ("sheet.png", "on_tile.png") if n in f])
 
 
@@ -202,19 +202,30 @@ def build():
 
 
 def main():
-    p = argparse.ArgumentParser(); c = p.add_subparsers(dest="cmd", required=True); c.add_parser("run"); c.add_parser("tokens"); a = c.add_parser("token-add"); a.add_argument("name"); a.add_argument("--to-file", help="画面に出さず、ファイルに書く"); a = c.add_parser("token-remove"); a.add_argument("name"); a = c.add_parser("public-url"); a.add_argument("url", nargs="?", help="省略すると今の値を表示")
+    p = argparse.ArgumentParser(); c = p.add_subparsers(dest="cmd", required=True); c.add_parser("run"); c.add_parser("tokens"); a = c.add_parser("token-limits", help="トークンごとの上限。値を省くと今の値を表示"); a.add_argument("name"); a.add_argument("--open", type=int, help="同時に持てる未完了の依頼"); a.add_argument("--jobs-per-hour", type=int, help="1時間の依頼とやり直しの回数"); a.add_argument("--reset", action="store_true", help="既定に戻す"); a = c.add_parser("token-add"); a.add_argument("name"); a.add_argument("--to-file", help="画面に出さず、ファイルに書く"); a = c.add_parser("token-remove"); a.add_argument("name"); a = c.add_parser("public-url"); a.add_argument("url", nargs="?", help="省略すると今の値を表示")
     x = p.parse_args(); k = sv.conf()
     if x.cmd == "run":
         import uvicorn
         uvicorn.run(build(), host=sv.HOST, port=sv.PORT, access_log=False, log_level="warning", server_header=False)
-    elif x.cmd == "tokens": print("\n".join(k["tokens"]) or "(なし)")
+    elif x.cmd == "tokens": print("\n".join(f"{n}\t" + " ".join(f"{a}={b}" for a, b in sv.limits(n).items()) for n in k["tokens"]) or "(なし)")
+    elif x.cmd == "token-limits":
+        if x.name not in k["tokens"]: sys.exit("そのトークンはありません")
+        L = k.setdefault("limits", {})
+        if x.reset: L.pop(x.name, None)
+        for key, v in (("open", x.open), ("jobs_per_hour", x.jobs_per_hour)):
+            if v is None: continue
+            lo, hi = sv.LIMIT_KEYS[key]
+            if not lo <= v <= hi: sys.exit(f"{key} は {lo}〜{hi}")
+            L.setdefault(x.name, {})[key] = v
+        if not L: k.pop("limits")
+        sv.save(k); print(x.name, " ".join(f"{a}={b}" for a, b in sv.limits(x.name).items()))
     elif x.cmd == "token-add":
         if not (x.name.isascii() and x.name.replace("-", "").replace("_", "").isalnum()): sys.exit("名前は英数字と - _ だけ")
         if x.name in k["tokens"]: sys.exit("同じ名前があります。先に token-remove してください")
         t = sv.add_token(x.name)
         if x.to_file: pathlib.Path(x.to_file).write_text(t); print("書きました")
         else: print(t)
-    elif x.cmd == "token-remove": print("消しました" if k["tokens"].pop(x.name, None) else "ありません"); sv.save(k)
+    elif x.cmd == "token-remove": print("消しました" if k["tokens"].pop(x.name, None) else "ありません"); k.get("limits", {}).pop(x.name, None); sv.save(k)
     else:
         if x.url: k["public_url"] = x.url.rstrip("/"); sv.save(k)
         print(k["public_url"])

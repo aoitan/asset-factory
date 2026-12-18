@@ -29,9 +29,9 @@ curl -sS -H "Authorization: Bearer $ASSET_FACTORY_TOKEN" -X POST "$ASSET_FACTORY
 
 **Saving the files.** `fetch` answers with `files`: a download URL per file. Save each file with its own command, `curl -sSf -o NAME "URL"`, and check that each one succeeded: one curl with several URLs reports success when only the last one worked. The URLs need no token and work for 30 minutes; after that, or on a 403, call fetch again. They are temporary: never put them into the game.
 
-**Where to keep the files.** Keep everything you fetch (`image.png`, `manifest.json`, `sheet.png`, your request) in a source folder of the game, such as `art/<name>/`, outside the folder the game ships. Put only the scaled picture the game shows into the shipped folder (for Vite, `public/`).
+**Where to keep the files.** Keep everything you fetch (`image.png`, `manifest.json`, `sheet.png`, your request) in a source folder of the game, such as `art/<name>/`, outside the folder the game ships. Put only the picture the game shows into the shipped folder (for Vite, `public/`): `image_ship.png` from the `ship` option.
 
-**Options of fetch.** `candidate`: a number from `candidates`, to take another one than `best`. `allow_rejected`: true, to take a rejected candidate after you looked at it. `civ_rgb` `[r,g,b]`: also `image_civ.png` and `image_small_civ.png`, recolored for one side (needs `civ_color`). `tile_rgb` `[r,g,b]`: also `on_tile.png`, the picture at real size and three times as large on a tile of that color; give the real color of the tile it will stand on. With `civ_rgb` too, it shows the recolored picture. (`sheet.png` always uses a standard green tile.)
+**Options of fetch.** `candidate`: a number from `candidates`, to take another one than `best`. `allow_rejected`: true, to take a rejected candidate after you looked at it. `civ_rgb` `[r,g,b]`: also `image_civ.png` and `image_small_civ.png`, recolored for one side (needs `civ_color`). `tile_rgb` `[r,g,b]`: also `on_tile.png`, the picture at real size and three times as large on a tile of that color; give the real color of the tile it will stand on. With `civ_rgb` too, it shows the recolored picture. (`sheet.png` always uses a standard green tile.) `ship` `{"long_side": 160, "max_kb": 80}`: also `image_ship.png`, the file to put into the game: the empty margin cut off (terrain too), the long side scaled to `long_side` (never enlarged), and made smaller until it is at most `max_kb` (8-1024, default 80): first all colors, then 256, 128 and 64 colors, then a shorter long side. The answer's `ship` gives its `width`, `height`, `kb`, `colors`, the `anchor` in that file, and `steps`, what was done. With `civ_rgb` it is made from the recolored picture. Look at it at real size: fewer colors can show as grain or bands.
 
 ## Request
 
@@ -65,7 +65,7 @@ curl -sS -H "Authorization: Bearer $ASSET_FACTORY_TOKEN" -X POST "$ASSET_FACTORY
 
 Transparent pixels may still hold stray colors; a viewer that ignores transparency shows them as streaks. That is normal.
 
-`image.png` (about 1000 px, transparent), `image_small.png` (at `size_px`), `civ_mask.png` (white = recolor), `sheet.png` (all candidates with their verdicts, and the best one at real size on a tile), `manifest.json` (checks, seed, models, license). `anchor` / `anchor_small` in the manifest is the point to put on the tile: the hexagon center for terrain, the foot point for facility and unit, the middle for icons.
+`image.png` (about 1000 px, transparent), `image_small.png` (at `size_px`; terrain keeps its whole square so that all terrain pictures line up), `image_ship.png` (only with `ship`), `civ_mask.png` (white = recolor), `sheet.png` (all candidates with their verdicts, and the best one at real size on a tile), `manifest.json` (checks, seed, models, license). `anchor` / `anchor_small` in the manifest is the point to put on the tile: the hexagon center for terrain, the foot point for facility and unit, the middle for icons.
 
 A rejected job or candidate gives only `sheet.png`, for looking, unless you set `allow_rejected`. `accepted` means no fault was found, not that it is good or readable at small size.
 
