@@ -12,7 +12,8 @@
 | 止める | `Stop-ScheduledTask AssetFactory` |
 | 新しいPCのトークンを作る（1回だけ表示） | `.venv\Scripts\python server.py token-add macbook` |
 | なくしたPCのトークンを無効にする | `.venv\Scripts\python server.py token-remove macbook` |
-| 登録済みのPC名を見る | `.venv\Scripts\python server.py tokens` |
+| 登録済みのPC名と上限を見る | `.venv\Scripts\python server.py tokens` |
+| トークンの上限を変える（既定は同時8件・1時間30回） | `.venv\Scripts\python server.py token-limits 名前 --open 16 --jobs-per-hour 60`（戻すときは `--reset`。受付の再起動は要らない） |
 | だれがいつ使ったか見る | `work\access.log` |
 | 受付のエラーを見る | `work\server.log`（絵作りは `work\worker.log`） |
 

@@ -75,11 +75,19 @@ def mine(client, i):
     return s
 
 
-def quota(client, what):
-    n, per = RATE[what]; q = _used[(client, what)]; now = time.time()
+LIMIT_KEYS = dict(open=(1, 64), jobs_per_hour=(1, 600))   # トークンごとに変えられる上限と、その範囲
+
+
+def limits(client):
+    """そのトークンの上限。server.json の limits に書いたものだけ既定と違う"""
+    o = dict(open=MAX_OPEN, jobs_per_hour=RATE["job"][0]); o.update({k: v for k, v in conf().get("limits", {}).get(client, {}).items() if k in o}); return o
+
+
+def quota(client, what, n=None):
+    n, per = n or RATE[what][0], RATE[what][1]; q = _used[(client, what)]; now = time.time()
     with _l:
         while q and q[0] < now - per: q.popleft()
-        if len(q) >= n: raise core.Refused("rate_limited", [f"this token used '{what}' {n} times in the last {per // 60} minutes. Wait {int(q[0] + per - now) // 60 + 1} minutes."])
+        if len(q) >= n: raise core.Refused("rate_limited", [f"this token used '{what}' {len(q)} times in the last {per // 60} minutes (limit {n}). Wait {int(q[-n] + per - now) // 60 + 1} minutes."])   # q[-n] が消えると n 未満になる（上限を下げた後も正しい）
         q.append(now)
 
 
@@ -90,10 +98,10 @@ def kinds(): return dict(kinds=core.KINDS, cannot=list(core.UNSUPPORTED), shapes
 def guide(): return (ROOT / "GUIDE.md").read_text(encoding="utf8")
 
 
-def submit(client, r): quota(client, "job"); return brief(core.submit(r, client=client, dedupe=ONCE, limit=MAX_OPEN))
+def submit(client, r): L = limits(client); quota(client, "job", L["jobs_per_hour"]); return brief(core.submit(r, client=client, dedupe=ONCE, limit=L["open"]))
 
 
-def revise(client, i, patch): mine(client, i); quota(client, "job"); return brief(core.revise(i, patch, client=client, dedupe=ONCE, limit=MAX_OPEN))
+def revise(client, i, patch): mine(client, i); L = limits(client); quota(client, "job", L["jobs_per_hour"]); return brief(core.revise(i, patch, client=client, dedupe=ONCE, limit=L["open"]))
 
 
 def states(client, ids):
@@ -109,8 +117,8 @@ async def wait(client, ids, sec):
     return o
 
 
-def fetch(client, i, candidate=None, allow_rejected=False, civ_rgb=None, tile_rgb=None):
+def fetch(client, i, candidate=None, allow_rejected=False, civ_rgb=None, tile_rgb=None, ship=None):
     """(答え, 一覧画像などの場所)"""
-    mine(client, i); quota(client, "fetch"); f = core.fetch(i, candidate, allow_rejected is True, civ_rgb, tile_rgb); files = f.pop("files"); m = f.pop("manifest")     # 納品書の全文はファイルで渡す
+    mine(client, i); quota(client, "fetch"); f = core.fetch(i, candidate, allow_rejected is True, civ_rgb, tile_rgb, ship); files = f.pop("files"); m = f.pop("manifest")     # 納品書の全文はファイルで渡す
     f.update({k: m[k] for k in ("anchor", "anchor_small", "width", "height", "civ_mask_share") if k in m})
     return scrub(f) | dict(files={n: sign(p, n) for n, p in files.items()}, save_with="one curl per file: curl -sSf -o NAME 'URL' ; check each exit code (no token needed; the URLs work for 30 minutes, then call fetch again)"), files
