@@ -19,6 +19,13 @@ class Case(unittest.TestCase):
         b = sv.submit("pc-b", dict(W, seed=1))["id"]; self.assertNotEqual(a, b); self.assertEqual(sv.submit("pc-a", dict(W, seed=1))["id"], a)   # 同じ依頼でも、別のトークンとは共有しない
         self.refuse("not_found", sv.fetch, "pc-a", "../private")
 
+    def test_music_downloads(self):
+        a = sv.submit("pc-m", dict(test_core.MUSIC, seed=5))["id"]; test_core.finish_music(a); o, files = sv.fetch("pc-m", a)
+        self.assertEqual(set(o["files"]), {"sheet.png", "music.ogg", "music.wav", "manifest.json"}); self.assertIn("loop_start", o["audio"])
+        for name in ("music.ogg", "music.wav"):
+            tok = o["files"][name].split("/v1/files/")[1].split("/")[0]; self.assertEqual(sv.opened(tok, name), files[name].resolve()); self.assertIsNone(sv.opened(tok, "music.mp3"))
+        self.refuse("not_found", sv.fetch, "pc-x", a); self.assertIn("music", sv.kinds()["kinds"]); self.assertIn("D minor", sv.kinds()["music_keys"])
+
     def test_limits(self):
         for n in range(sv.MAX_OPEN): sv.submit("busy", dict(W, seed=100 + n))
         self.refuse("too_many_jobs", sv.submit, "busy", dict(W, seed=99)); sv.submit("calm", dict(W, seed=99))

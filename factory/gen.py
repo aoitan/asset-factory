@@ -1,5 +1,5 @@
 """ComfyUIの起動・停止と、2段階(元絵 -> 写本風)の生成。自分で起動したものだけを止める。"""
-import json, subprocess, time, urllib.request as ur, urllib.error as ue
+import json, pathlib, subprocess, time, urllib.request as ur, urllib.error as ue
 from .config import *
 
 n = lambda c, **i: {"class_type": c, "inputs": i}
@@ -104,7 +104,7 @@ class Comfy:
             if pid in h: break
             if time.time() - t > limit: self.stop(); raise Crash("generation timed out")
             time.sleep(.25)
-        f = [i["filename"] for o in h[pid]["outputs"].values() for i in o.get("images", [])]
+        f = [pathlib.PurePosixPath(i.get("subfolder") or "", i["filename"]) for o in h[pid]["outputs"].values() for i in o.get("images", []) + o.get("audio", [])]
         if not f: raise RuntimeError("generation failed: " + json.dumps(h[pid]["status"])[:400])
         return ROOT / "work/output" / f[0]
 
@@ -156,3 +156,17 @@ def style_prompt(r, color, mode):
     if k == "terrain": return f"Redraw image 1 in exactly the same art style, colors, line work and ornament as image 2. Image 1 shows a floating island with {s}. The style is a {STYLE}, {ISLE}.{civ} Keep exactly the same island outline, hexagonal top, object shapes, positions and sizes, camera angle and composition." + bg(color)
     what = {"facility": "object", "unit": "character", "icon": "icon"}[k]
     return f"Redraw the {what} of image 1 in exactly the same art style, colors and line work as image 2. Image 1 shows {s}. Draw only this. Do not draw any island, ground, grass or border. The style is a {STYLE}.{civ} Keep exactly the same shape, pose, position, size and camera angle." + bg(color)
+
+
+def music(r, lm_seed, dit_seed):
+    """ACE-Step 1.5 turbo。LM が曲の構造（音声コード）を lm_seed で、DiT が音を dit_seed で作る。歌は入れない"""
+    tags = r["description"].strip().rstrip(".")
+    if "instrumental" not in tags.lower(): tags = "instrumental, " + tags
+    return {"1": n("UNETLoader", unet_name="acestep_v1.5_turbo.safetensors", weight_dtype="default"),
+            "2": n("DualCLIPLoader", clip_name1="qwen_0.6b_ace15.safetensors", clip_name2="qwen_1.7b_ace15.safetensors", type="ace", device="default"),
+            "3": n("VAELoader", vae_name="ace_1.5_vae.safetensors"), "4": n("ModelSamplingAuraFlow", model=["1", 0], shift=3.0),
+            "5": n("TextEncodeAceStepAudio1.5", clip=["2", 0], tags=tags + ", no vocals", lyrics="[Instrumental]", seed=lm_seed, bpm=r["bpm"], duration=float(r["seconds"]), timesignature=str(r["time_signature"]),
+                   language="en", keyscale=r["key"], generate_audio_codes=True, cfg_scale=2.0, temperature=0.85, top_p=0.9, top_k=0, min_p=0.0),
+            "6": n("ConditioningZeroOut", conditioning=["5", 0]), "7": n("EmptyAceStep1.5LatentAudio", seconds=float(r["seconds"]), batch_size=1),
+            "8": n("KSampler", model=["4", 0], positive=["5", 0], negative=["6", 0], latent_image=["7", 0], seed=dit_seed, steps=8, cfg=1.0, sampler_name="euler", scheduler="simple", denoise=1.0),
+            "9": n("VAEDecodeAudio", samples=["8", 0], vae=["3", 0]), "10": n("SaveAudio", audio=["9", 0], filename_prefix="music")}

@@ -13,3 +13,4 @@ _lk = _get("gpu_lock", "AF_GPU_LOCK", "")
 GPU_LOCK = pathlib.Path(_lk).expanduser() if _lk else ROOT / "work/gpu.lock"   # 同じGPUを使う工場どうしで同じファイルを指すと、GPUを順番に使う
 NEED_FREE_MIB, GPU_WAIT_S, IDLE_S, JOB_LIMIT_S = 10800, int(os.environ.get("AF_GPU_WAIT", 1800)), 45, 900
 MODELS = [dict(name="Z-Image Turbo INT8", license="Apache-2.0"), dict(name="Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite", license="Apache-2.0"), dict(name="FLUX.2 klein 4B fp8", license="Apache-2.0")]
+MUSIC_MODELS = [dict(name="ACE-Step 1.5 turbo (acestep_v1.5_turbo)", license="MIT"), dict(name="ACE-Step 1.5 text encoder and LM (qwen_0.6b_ace15, qwen_1.7b_ace15)", license="MIT"), dict(name="ACE-Step 1.5 VAE (ace_1.5_vae)", license="MIT")]
