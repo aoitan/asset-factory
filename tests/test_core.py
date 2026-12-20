@@ -2,7 +2,7 @@
 import sys, pathlib, tempfile, json, unittest; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import numpy as np, warnings; warnings.simplefilter("ignore", ResourceWarning)
 from PIL import Image
-from factory import core, image
+from factory import core, image, audio
 T = pathlib.Path(tempfile.mkdtemp()); SRC = core.JOBS; core.JOBS = T / "jobs"; core.JOBS.mkdir(); core.ROOT = T; core.wake = lambda: None
 WELL = json.loads((pathlib.Path(__file__).parent / "well.json").read_text(encoding="utf8"))
 
@@ -13,6 +13,32 @@ def finish(i, oks=(True, False)):
     for n, ok in enumerate(oks, 1):
         a = np.zeros((1024, 1024, 4), np.uint8); a[300:800, 300:600 + n * 20] = (200, 40, 30, 255); a[500:800, 300:600] = (120, 90, 60, 255); Image.fromarray(a).save(d / f"cut_{n}.png"); Image.fromarray(a).save(d / f"raw_{n}.png"); cs.append(dict(n=n, ok=ok, failed=[] if ok else ["no_text"], seed=n, checks=[]))
     civ, cam = core.geometry(r); core.write(d / "manifest.json", dict(id=i, size_px=r["size_px"], best=1, candidates=cs, checks=[], **core.deliver(d, r, 1, civ, cam, d))); core.sheet(d, r, [dict(n=c["n"], ok=c["ok"], checks=[]) for c in cs])
+    s = core.read(d / "status.json"); s.update(state="accepted" if oks[0] else "rejected", best=1); core.write(d / "status.json", s)
+
+
+MUSIC = dict(kind="music", name="theme", description="calm lyre and frame drum, ancient mediterranean", seconds=40, bpm=120, key="D minor")
+
+
+def song(bpm=120, bars=20, tail=3.0, seed=0):
+    """拍ごとの太鼓と、4小節で一回りする和音。終わりに無音"""
+    sr, beat = audio.SR, 60 / bpm; t = np.arange(int((bars * 4 * beat + tail) * sr)) / sr; rng = np.random.default_rng(seed); x = np.zeros_like(t)
+    for b in range(bars * 4):
+        i = int(b * beat * sr); n = int(.12 * sr); x[i:i + n] += (rng.standard_normal(n) * np.exp(-np.arange(n) / (.02 * sr))) * (1.0 if b % 4 == 0 else .5)
+    for k in range(bars):
+        f0 = (220, 175, 196, 165)[k % 4]; i, j = int(k * 4 * beat * sr), int((k + 1) * 4 * beat * sr); tt = t[i:j] - t[i]
+        x[i:j] += sum(.15 * np.sin(2 * np.pi * f0 * m * tt) for m in (1, 1.25, 1.5)) * np.exp(-tt / 3)
+    x[int(bars * 4 * beat * sr):] = 0; return np.stack([x, x]).astype(np.float32) * .3
+
+
+def finish_music(i, oks=(True, False)):
+    """作り終えた状態の音楽の依頼を、GPUなしで作る"""
+    d = core.jp(i); r = core.read(d / "request.json"); allc = []
+    for n, ok in enumerate(oks, 1):
+        y, info, checks = audio.process(song(bars=16 + 4 * n), r); x = dict(n=n, lm_seed=1, dit_seed=100 + n, round=1, ok=ok, checks=checks if ok else checks + [dict(check="length", ok=False, detail="short", hint="")], audio=info); allc.append(x)
+        (d / f"cand_{n}.ogg").write_bytes(audio.ogg_bytes(y, dict(LOOPSTART=info.get("loop_start", 0), LOOPLENGTH=info.get("loop_length", 0)))); (d / f"cand_{n}.wav").write_bytes(audio.wav_bytes(y))
+    best = allc[0]
+    for e in ("ogg", "wav"): (d / f"music.{e}").write_bytes((d / f"cand_1.{e}").read_bytes())
+    core.write(d / "manifest.json", core.music_manifest(d, r, allc, best)); core.sheet_music(d, r, allc, 1)
     s = core.read(d / "status.json"); s.update(state="accepted" if oks[0] else "rejected", best=1); core.write(d / "status.json", s)
 
 
@@ -64,6 +90,40 @@ class Case(unittest.TestCase):
         i = core.submit(dict(WELL, seed=72))["id"]; self.refuse("invalid_request", core.revise, i, {"edit": "remove it"}); self.refuse("invalid_request", core.revise, i, []); self.refuse("invalid_request", core.revise, i, {"shape": {"parts_update": None}}); self.refuse("invalid_request", core.revise, i, {"shape": {"parts_update": {"zzz": None}}})
         n = core.revise(i, {"shape": {"parts_update": {"roof": {"size": [1.4, .4, .9]}}}})["id"]; self.assertEqual(core.read(core.jp(n) / "request.json")["shape"]["parts"][3]["size"], [1.4, .4, .9])
 
+
+    def test_music_requests(self):
+        r = core.normalize(dict(MUSIC)); self.assertEqual((r["loop"], r["vary"], r["time_signature"], r["candidates"], r["loudness_lufs"]), (True, "sound", 4, 2, -18))
+        for b in (dict(MUSIC, seconds=200), dict(MUSIC, seconds=30.5), dict(MUSIC, bpm=10), dict(MUSIC, key="H major"), dict(MUSIC, time_signature="4"), dict(MUSIC, loop="yes"), dict(MUSIC, vary="x"), dict(MUSIC, loudness_lufs=0),
+                  dict(MUSIC, size_px=40), dict(MUSIC, shape={}), dict(MUSIC, description="x"), dict(MUSIC, name="a b"), dict(MUSIC, loudness_lufs=True)): self.refuse("invalid_request", core.submit, b)
+        for b in (dict(MUSIC, description="sfx for a button click"), dict(MUSIC, description="sound effect of a sword"), dict(MUSIC, lyrics="la la la")): self.refuse("unsupported", core.submit, b)
+        core.normalize(dict(MUSIC, description="animated lively tune for the movie-like intro frames"))   # 絵の断り文句は音楽には当てない
+        core.normalize(dict(WELL, description="a music hall with a round stone well"))                     # 絵の説明に music があってもよい
+        self.refuse("no_shape", core.preview, dict(MUSIC)); self.assertIn("music", core.KINDS)
+
+    def test_music_seeds(self):
+        r = core.normalize(dict(MUSIC, seed=3)); self.assertEqual([core.seeds(r, n) for n in (1, 2)], [(3, 301), (3, 302)])
+        r = core.normalize(dict(MUSIC, seed=3, vary="structure")); self.assertEqual([core.seeds(r, n) for n in (1, 2)], [(301, 301), (302, 302)])
+
+    def test_music_process(self):
+        r = core.normalize(dict(MUSIC)); y, info, checks = audio.process(song(), r); bar = 4 * 60 / 120 * audio.SR
+        self.assertTrue(all(c["ok"] for c in checks), checks); self.assertAlmostEqual(info["bpm_measured"], 120, delta=.5)
+        self.assertAlmostEqual(info["loop_length"] / bar, info["bars"], delta=.02); self.assertGreaterEqual(info["bars"], 12)     # 小節の切れ目で、長く
+        self.assertEqual(y.shape[1], info["loop_start"] + info["loop_length"]); self.assertAlmostEqual(info["lufs"], -18, delta=.5); self.assertLessEqual(info["peak_dbfs"], -1)
+        z, i2, _ = audio.process(song(), dict(r, loop=False)); self.assertNotIn("loop_start", i2); self.assertLess(z.shape[1], song().shape[1] - 2 * audio.SR)   # 末尾の無音を切る
+        _, _, c3 = audio.process(np.zeros((2, 10 * audio.SR), np.float32), r); self.assertFalse(next(c for c in c3 if c["check"] == "not_silent")["ok"])
+        loud = song() * 20; self.assertLessEqual(audio.peak_db(audio.limit(loud, 10 ** (-1 / 20))), -1 + 1e-3)
+        o = audio.ogg_bytes(y, dict(LOOPSTART=info["loop_start"], LOOPLENGTH=info["loop_length"])); import av, io
+        c = av.open(io.BytesIO(o)); self.assertEqual(c.streams.audio[0].metadata["LOOPLENGTH"], str(info["loop_length"])); self.assertEqual(sum(f.samples for f in c.decode(audio=0)), y.shape[1])   # 長さが1サンプルも変わらない
+        self.assertEqual(audio.load(io.BytesIO(audio.wav_bytes(y))).shape, y.shape)
+
+    def test_music_fetch(self):
+        i = core.submit(dict(MUSIC, seed=80))["id"]; self.refuse("not_ready", core.fetch, i); finish_music(i); a = core.fetch(i)
+        self.assertEqual(set(a["files"]), {"sheet.png", "music.ogg", "music.wav", "manifest.json"}); self.assertTrue(a["audio"]["loop"]); self.assertIn("MIT", a["manifest"]["license_note"])
+        b = core.fetch(i, 2); self.assertNotIn("music.ogg", b["files"]); c = core.fetch(i, 2, allow_rejected=True); self.assertTrue(c["manifest"]["verdict"].startswith("REJECTED")); self.assertNotEqual(c["audio"]["samples"], a["audio"]["samples"])
+        self.assertEqual(core.fetch(i)["manifest"]["best"], 1)
+        for k in (dict(civ_rgb=[1, 2, 3]), dict(tile_rgb=[1, 2, 3]), dict(ship=dict(long_side=100))): self.refuse("invalid_request", core.fetch, i, **k)
+        n = core.revise(i, {"seed": 81, "vary": "structure"})["id"]; q = core.read(core.jp(n) / "request.json"); self.assertEqual((q["seed"], q["vary"], q["bpm"]), (81, "structure", 120))
+        self.refuse("invalid_request", core.revise, i, {"edit": "louder drums"})
 
 class Old(unittest.TestCase):
     def test_same_delivery_as_before(self):

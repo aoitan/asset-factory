@@ -64,7 +64,7 @@ def opened(tok, name):
     b, _, m = tok.partition(".")
     if not b.isascii() or not m.isascii() or not hmac.compare_digest(_mac(conf(), b, name), m): return None
     rel, end = json.loads(base64.urlsafe_b64decode(b + "=" * (-len(b) % 4))); p = (core.JOBS / rel).resolve()
-    return p if time.time() < end and p.is_relative_to(core.JOBS.resolve()) and p.suffix in (".png", ".json") and p.is_file() else None
+    return p if time.time() < end and p.is_relative_to(core.JOBS.resolve()) and p.suffix in (".png", ".json", ".ogg", ".wav") and p.is_file() else None
 
 
 # ---- 権限と上限 ----
@@ -92,7 +92,7 @@ def quota(client, what, n=None):
 
 
 # ---- 操作 ----
-def kinds(): return dict(kinds=core.KINDS, cannot=list(core.UNSUPPORTED), shapes=core.sh.SHAPES, style="medieval illuminated manuscript", unfinished_jobs=len(core.pending()))
+def kinds(): return dict(kinds=core.KINDS, cannot=list(core.UNSUPPORTED), shapes=core.sh.SHAPES, style="medieval illuminated manuscript", music_keys=core.KEYS, unfinished_jobs=len(core.pending()))
 
 
 def guide(): return (ROOT / "GUIDE.md").read_text(encoding="utf8")
@@ -120,5 +120,5 @@ async def wait(client, ids, sec):
 def fetch(client, i, candidate=None, allow_rejected=False, civ_rgb=None, tile_rgb=None, ship=None):
     """(答え, 一覧画像などの場所)"""
     mine(client, i); quota(client, "fetch"); f = core.fetch(i, candidate, allow_rejected is True, civ_rgb, tile_rgb, ship); files = f.pop("files"); m = f.pop("manifest")     # 納品書の全文はファイルで渡す
-    f.update({k: m[k] for k in ("anchor", "anchor_small", "width", "height", "civ_mask_share") if k in m})
+    f.update({k: m[k] for k in ("anchor", "anchor_small", "width", "height", "civ_mask_share", "audio") if k in m})
     return scrub(f) | dict(files={n: sign(p, n) for n, p in files.items()}, save_with="one curl per file: curl -sSf -o NAME 'URL' ; check each exit code (no token needed; the URLs work for 30 minutes, then call fetch again)"), files

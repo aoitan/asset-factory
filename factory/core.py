@@ -7,9 +7,13 @@ from .config import *
 from . import shape as sh
 
 KINDS = {"terrain": dict(size_px=96, what="a hexagonal island tile with something on it. size_px = hexagon width"), "facility": dict(size_px=40, what="a building or object without ground, to place on a tile. size_px = longer side"),
-         "unit": dict(size_px=40, what="one figure or group without ground. size_px = height"), "icon": dict(size_px=32, what="a flat symbol. size_px = longer side")}
-UNSUPPORTED = {"animation": ("animat", "sprite sheet", "spritesheet", "walk cycle", "frames", "アニメ", "コマ"), "3d model": ("3d model", "glb", "fbx", "3dモデル"), "sound": ("sound effect", "music", "bgm", "audio", "効果音", "音楽"), "video": ("video", "movie", "動画")}
+         "unit": dict(size_px=40, what="one figure or group without ground. size_px = height"), "icon": dict(size_px=32, what="a flat symbol. size_px = longer side"),
+         "music": dict(what="instrumental background music or a short jingle, from English tags; a loop by default. Not pictures: see the music section of the guide")}
+PICTURES = [k for k in KINDS if k != "music"]
+UNSUPPORTED = {"animation": ("animat", "sprite sheet", "spritesheet", "walk cycle", "frames", "アニメ", "コマ"), "3d model": ("3d model", "glb", "fbx", "3dモデル"), "sound effect": ("sound effect", "sfx", "効果音"), "song with vocals": ("lyrics", "歌詞"), "video": ("video", "movie", "動画")}
 FIELDS = {"kind", "name", "description", "must_have", "shape", "size_px", "civ_color", "background", "candidates", "max_rounds", "seed", "edit"}
+MUSIC_FIELDS = {"kind", "name", "description", "seconds", "bpm", "key", "time_signature", "loop", "vary", "loudness_lufs", "candidates", "max_rounds", "seed"}
+KEYS = [f"{a} {q}" for q in ("major", "minor") for a in ("C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B")]   # ACE-Step が受け取る調
 DONE = ("accepted", "rejected", "error")
 RECIPE = "1"   # 作り方(モデル・文言・検品)を変えたら増やす。古い結果を使い回さないため
 _lock = threading.RLock(); _done = set()
@@ -23,7 +27,9 @@ def normalize(r):
     if not isinstance(r, dict): raise Refused("invalid_request", ["the request must be a JSON object"])
     bad = []; r = copy.deepcopy(r); k = r.get("kind"); k = k if k is None else str(k); text = json.dumps(r, ensure_ascii=False).lower()
     for what, ws in UNSUPPORTED.items():
-        if k == what or any(w in text for w in ws): raise Refused("unsupported", [f"this factory cannot make: {what}. It makes still pictures only: {', '.join(KINDS)}."])
+        if k == "music" and what not in ("sound effect", "song with vocals"): continue    # 曲の説明に "animated" などがあっても絵の話ではない
+        if k == what or any(w in text for w in ws): raise Refused("unsupported", [f"this factory cannot make: {what}. It makes still pictures ({', '.join(PICTURES)}) and instrumental music (music)."])
+    if k == "music": return normalize_music(r)
     if not k: bad.append(f"'kind' is missing. Use one of: {', '.join(KINDS)}.")
     elif k not in KINDS: bad.append(f"kind '{k}' is unknown. Use one of: {', '.join(KINDS)}.")
     if set(r) - FIELDS: bad.append(f"unknown fields: {sorted(set(r) - FIELDS)}. Allowed: {sorted(FIELDS)}.")
@@ -47,6 +53,25 @@ def normalize(r):
     if r["shape"]:
         try: sh.check((r["shape"] or {}).get("parts") if isinstance(r["shape"], dict) else None)
         except sh.ShapeError as e: bad.append(str(e))
+    if bad: raise Refused("invalid_request", bad)
+    return r
+
+
+def normalize_music(r):
+    bad = []
+    if set(r) - MUSIC_FIELDS: bad.append(f"unknown fields for music: {sorted(set(r) - MUSIC_FIELDS)}. Allowed: {sorted(MUSIC_FIELDS)}.")
+    if not isinstance(r.get("description"), str) or not 8 <= len(r["description"].strip()) <= 600: bad.append("'description' must have 8 to 600 letters: English tags for genre, instruments, mood, e.g. 'ancient mediterranean, lyre, frame drum, calm'.")
+    if not isinstance(r.get("name"), str) or not r["name"].replace("_", "").replace("-", "").isalnum() or len(r["name"]) > 64: bad.append("'name' is missing or wrong. Use letters, digits, - and _ only, 64 at most.")
+    for f, d, lo, hi in (("seconds", 60, 5, 120), ("bpm", 100, 40, 200), ("candidates", 2, 1, 6), ("max_rounds", 2, 1, 3), ("seed", 1, 0, 10 ** 6)):
+        r.setdefault(f, d)
+        if type(r[f]) is not int or not lo <= r[f] <= hi: bad.append(f"'{f}' must be a whole number from {lo} to {hi}.")
+    r.setdefault("loudness_lufs", -18)
+    if type(r["loudness_lufs"]) not in (int, float) or not -30 <= r["loudness_lufs"] <= -10: bad.append("'loudness_lufs' must be a number from -30 to -10.")
+    r.setdefault("key", "C major"); r.setdefault("time_signature", 4); r.setdefault("loop", True); r.setdefault("vary", "sound")
+    if r["key"] not in KEYS: bad.append(f"'key' must be one of: {', '.join(KEYS)}.")
+    if r["time_signature"] not in (2, 3, 4, 6): bad.append("'time_signature' must be 2, 3, 4 or 6 (beats per bar).")
+    if not isinstance(r["loop"], bool): bad.append("'loop' must be true (background music that repeats) or false (a jingle that plays once).")
+    if r["vary"] not in ("sound", "structure"): bad.append("'vary' must be 'sound' (candidates share one structure) or 'structure' (each candidate is a different piece).")
     if bad: raise Refused("invalid_request", bad)
     return r
 
@@ -98,6 +123,7 @@ def read(p):
 @clean
 def preview(r):
     r = normalize(r)
+    if r["kind"] == "music": raise Refused("no_shape", ["music has no shape to preview. Submit it; one job takes about a minute."])
     if not r["shape"]: raise Refused("no_shape", ["there is no 'shape' to preview. Without a shape the picture is drawn from words only."])
     return sh.preview(sh.check(r["shape"]["parts"]), r["kind"] == "terrain", r["size_px"], r["kind"] == "icon")
 
@@ -105,13 +131,13 @@ def preview(r):
 @clean
 def submit(r, parent=None, client=None, dedupe=False, limit=None):
     r = normalize(r)
-    key = hashlib.sha256(json.dumps([RECIPE, r, parent if r["edit"] else None, client], sort_keys=True).encode()).hexdigest()[:32]; kf = ROOT / "work/keys" / key
+    key = hashlib.sha256(json.dumps([RECIPE, r, parent if r.get("edit") else None, client], sort_keys=True).encode()).hexdigest()[:32]; kf = ROOT / "work/keys" / key
     with _lock:
         if dedupe and kf.exists() and (JOBS / (old := kf.read_text())).is_dir() and (s := status(old))["state"] != "error": return dict(s, same_request=True)
         if limit and sum(read(d / "status.json").get("client") == client for d in pending()) >= limit: raise Refused("too_many_jobs", [f"you already have {limit} unfinished jobs. Wait for some of them first."])
         i = datetime.datetime.now().strftime("%m%d-%H%M%S-") + uuid.uuid4().hex[:4]; d = JOBS / i; d.mkdir(parents=True)
         out = dict(id=i, state="queued", parent=parent, created=time.time(), client=client)
-        if r["shape"]:
+        if r.get("shape"):
             img, diag = sh.preview(sh.check(r["shape"]["parts"]), r["kind"] == "terrain", r["size_px"], r["kind"] == "icon"); img.save(d / "preview.png"); out["shape_notes"] = diag["notes"]
         write(d / "request.json", r); write(d / "status.json", out); kf.parent.mkdir(parents=True, exist_ok=True); kf.write_text(i)
     wake(); return status(i)
@@ -121,7 +147,7 @@ def submit(r, parent=None, client=None, dedupe=False, limit=None):
 def revise(i, patch, **k):
     old = read(jp(i) / "request.json")
     if not isinstance(patch, dict): raise Refused("invalid_request", ["the patch must be a JSON object with only what changes"])
-    if "edit" not in patch: old["edit"] = None
+    if "edit" not in patch and old.get("kind") != "music": old["edit"] = None
     new = merge(old, patch)
     if new.get("edit") and not status(i).get("best"): raise Refused("invalid_request", [f"job {i} has no picture to edit yet"])
     return submit(new, i, **k)
@@ -160,6 +186,9 @@ def ship_opts(v):
 def fetch(i, candidate=None, allow_rejected=False, civ_rgb=None, tile_rgb=None, ship=None):
     """受け取り。files は {渡す名前: このPCでの場所}"""
     from . import image
+    if read(jp(i) / "request.json")["kind"] == "music":
+        if (civ_rgb, tile_rgb, ship) != (None, None, None): raise Refused("invalid_request", ["civ_rgb, tile_rgb and ship are for pictures; this job is music."])
+        return fetch_music(i, candidate, allow_rejected)
     civ_rgb, tile_rgb, ship = rgb(civ_rgb, "civ_rgb"), rgb(tile_rgb, "tile_rgb"), ship_opts(ship); d = jp(i); s = status(i)
     if s["state"] == "error": raise Refused("job_failed", [f"the job ended with an error: {s.get('error')}. {s.get('hint', '')}"])
     if s["state"] not in DONE: raise Refused("not_ready", [f"job is {s['state']}. Wait for it first."])
@@ -270,7 +299,7 @@ def run_job(d, c):
     s = read(d / "status.json"); s["tries"] = s.get("tries", 0) + 1; s["started"] = time.time(); up = lambda st, **k: (s.update(state=st, **k), st in DONE and s.update(seconds=round(time.time() - s["started"], 1)), write(d / "status.json", s))
     if s["tries"] > 2: return up("error", error="interrupted", detail="the job was interrupted twice", hint="Submit it again.")
     for attempt in (1, 2):
-        try: _make(d, read(d / "request.json"), c, up, s); break
+        try: r = read(d / "request.json"); (_make_music if r["kind"] == "music" else _make)(d, r, c, up, s); break
         except Busy as e: up("error", error="gpu_busy", detail=str(e), hint="Nothing is wrong with the request. Submit it again later."); break
         except Crash as e:
             c.stop(); s.setdefault("incidents", []).append(str(e))
@@ -343,3 +372,73 @@ def sheet(d, r, allc):
     if (d / "image_small.png").exists():
         t = on_tile(Image.open(d / "image_small.png"), r, man["anchor_small"]).convert("RGBA"); w.paste(t, (20, 340), t); b = t.resize((t.width * 2, t.height * 2), Image.LANCZOS); w.paste(b, (180, 340), b); dr.text((20, 322), f"best #{man['best']}: real size, and x2", fill="white")
     w.save(d / "sheet.png")
+
+
+# ---- 音楽 ----
+AUDIO_KEYS = ("loop", "loop_start", "loop_length", "loop_start_s", "loop_length_s", "bars", "seam_similarity", "seam_level_db", "bpm_asked", "bpm_measured", "tempo_confidence", "beats_per_bar", "seconds", "samples", "sample_rate", "channels", "lufs", "lufs_asked", "peak_dbfs")
+
+
+def seeds(r, n):
+    """(LMの種, DiTの種)。LMの種が曲の構造、DiTの種が音色と細部を決める。vary=sound では全候補が同じ構造"""
+    v = r["seed"] * 100 + n; return (r["seed"], v) if r["vary"] == "sound" else (v, v)
+
+
+def _make_music(d, r, c, up, s):
+    from . import audio, gen
+    allc = []; t0 = time.time()
+    for rnd in range(r["max_rounds"]):
+        c.start(lambda st: up(st)); up("generating", round=rnd + 1); new = []
+        for j in range(r["candidates"]):
+            n = len(allc) + 1; lm, dit = seeds(r, n); f = c.run(gen.music(r, lm, dit), limit=600); shutil.copy(f, d / f"raw_{n}.flac"); x = dict(n=n, lm_seed=lm, dit_seed=dit, round=rnd + 1); new.append(x); allc.append(x)
+        up("inspecting", round=rnd + 1)
+        for x in new:
+            y, info, x["checks"] = audio.process(audio.load(d / f"raw_{x['n']}.flac"), r); x["ok"] = all(z["ok"] for z in x["checks"]); x["audio"] = info
+            tags = dict(TITLE=r["name"], COMMENT=f"asset-factory job {d.name} candidate {x['n']}")
+            if info["loop"]: tags.update(LOOPSTART=info["loop_start"], LOOPLENGTH=info["loop_length"])
+            (d / f"cand_{x['n']}.ogg").write_bytes(audio.ogg_bytes(y, tags)); (d / f"cand_{x['n']}.wav").write_bytes(audio.wav_bytes(y))
+        if any(x["ok"] for x in allc) or time.time() - t0 > JOB_LIMIT_S: break
+    best = min(allc, key=lambda x: (sum(not y["ok"] for y in x["checks"]), -x["audio"].get("seconds", 0), x["n"])); ok = best["ok"]
+    for e in ("ogg", "wav"): shutil.copy(d / f"cand_{best['n']}.{e}", d / f"music.{e}")
+    man = music_manifest(d, r, allc, best); write(d / "manifest.json", man); sheet_music(d, r, allc, best["n"])
+    up("accepted" if ok else "rejected", best=best["n"], rounds=best["round"] if ok else rnd + 1, candidates=[{k: c[k] for k in ("n", "ok", "failed")} for c in man["candidates"]], problems=[f"{y['check']}: {y['detail']}" for y in best["checks"] if not y["ok"]], hints=list(dict.fromkeys(y["hint"] for y in best["checks"] if not y["ok"])))
+
+
+def music_manifest(d, r, allc, best, note=None):
+    return dict(id=d.name, name=r["name"], kind="music", verdict="accepted" if best["ok"] else "REJECTED - do not ship", best=best["n"], lm_seed=best["lm_seed"], dit_seed=best["dit_seed"], request_seed=r["seed"], vary=r["vary"],
+                audio={k: best["audio"][k] for k in AUDIO_KEYS if k in best["audio"]}, files=dict(ogg="music.ogg: Ogg Opus 128 kbps, LOOPSTART/LOOPLENGTH tags in samples at 48 kHz when it loops", wav="music.wav: 16-bit PCM, the same audio"),
+                models=MUSIC_MODELS, license_note="Generated locally with ACE-Step 1.5 (MIT); the model card allows commercial use of generated music. Nobody has listened to it: listen before shipping.",
+                checks=best["checks"], candidates=[dict(n=x["n"], ok=x["ok"], failed=[y["check"] for y in x["checks"] if not y["ok"]], lm_seed=x["lm_seed"], dit_seed=x["dit_seed"], checks=x["checks"], audio={k: x["audio"][k] for k in AUDIO_KEYS if k in x["audio"]}) for x in allc],
+                **({"note": note} if note else {}))
+
+
+def sheet_music(d, r, allc, best):
+    """耳の代わりに目で見る一覧: 候補ごとの波形、ループの範囲（色の付いた所）と小節の位置、検品の結果"""
+    from . import audio
+    W, H = 1000, 110; w = Image.new("RGB", (W, 30 + H * len(allc)), (40, 44, 52)); dr = ImageDraw.Draw(w); top = max(x["audio"]["seconds"] for x in allc)
+    dr.text((8, 8), f"{r['name']}: {r['seconds']} s asked, {r['bpm']} BPM, {r['key']}, {'loop' if r['loop'] else 'once'}; one time scale, full width = {top:.1f} s; shaded = the part that repeats; ticks = bars", fill="white")
+    for i, x in enumerate(allc):
+        y0 = 30 + i * H; a = x["audio"]; y = audio.load(d / f"cand_{x['n']}.ogg")
+        head = f"#{x['n']}{' (best)' if x['n'] == best else ''} " + ("OK" if x["ok"] else "NG: " + ", ".join(c["check"] for c in x["checks"] if not c["ok"]))
+        dr.text((8, y0 + 2), head, fill=(120, 255, 120) if x["ok"] else (255, 150, 150))
+        dr.text((420, y0 + 2), f"{a['seconds']:.1f} s, {a['bpm_measured']} BPM measured, {a['lufs']} LUFS" + (f", loop {a['bars']} bars from {a['loop_start_s']} s, seam {a.get('seam_similarity')}" if "bars" in a else ""), fill=(200, 200, 200))
+        audio.draw(dr, y, a, (8, y0 + 18, max(1, round((W - 16) * a["seconds"] / top)), H - 26), x["ok"])
+    w.save(d / "sheet.png")
+
+
+def fetch_music(i, candidate=None, allow_rejected=False):
+    d = jp(i); s = status(i)
+    if s["state"] == "error": raise Refused("job_failed", [f"the job ended with an error: {s.get('error')}. {s.get('hint', '')}"])
+    if s["state"] not in DONE: raise Refused("not_ready", [f"job is {s['state']}. Wait for it first."])
+    man = read(d / "manifest.json"); ns = {c["n"]: c for c in man["candidates"]}; n = s["best"] if candidate is None else candidate
+    if type(n) is not int or n not in ns: raise Refused("invalid_request", [f"there is no candidate {str(n)[:20]}. Choose from {sorted(ns)}."])
+    ok = ns[n]["ok"]; files = {"sheet.png": d / "sheet.png"}; out = dict(id=i, state=s["state"], candidate=n, candidate_ok=ok, best=s["best"], files=files)
+    if not ok and not allow_rejected:
+        files["manifest.json"] = d / "manifest.json"; out.update(manifest=man, note="This candidate was rejected, so only the sheet is given for looking. Use revise, choose another candidate, or set allow_rejected if you judge it usable."); return out
+    with _lock:
+        v = d if n == s["best"] else d / f"v{n}"
+        if v != d and not (v / "manifest.json").exists():
+            v.mkdir(exist_ok=True); c = ns[n]
+            for e in ("ogg", "wav"): shutil.copy(d / f"cand_{n}.{e}", v / f"music.{e}")
+            write(v / "manifest.json", {**man, "verdict": "accepted" if ok else "REJECTED - do not ship", "best": n, "lm_seed": c["lm_seed"], "dit_seed": c["dit_seed"], "audio": c["audio"], "checks": c["checks"], "note": f"candidate {n}, chosen by the caller"})
+        man = read(v / "manifest.json")
+    files.update({"music.ogg": v / "music.ogg", "music.wav": v / "music.wav", "manifest.json": v / "manifest.json"}); out.update(manifest=man, audio=man["audio"]); return out

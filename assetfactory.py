@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""assetfactory: ask for a still game picture, get a transparent PNG. All answers are JSON on stdout. See GUIDE.md."""
+"""assetfactory: ask for a still game picture (transparent PNG) or game music (OGG/WAV). All answers are JSON on stdout. See GUIDE.md."""
 import argparse, json, pathlib, shutil, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from factory import core
@@ -39,7 +39,7 @@ def main():
         else:
             f = core.fetch(x.id, x.candidate, x.allow_rejected, x.civ_rgb, x.tile_rgb, dict(long_side=x.ship_long, max_kb=x.ship_kb) if x.ship_long is not None else None); out = pathlib.Path(x.out); out.mkdir(parents=True, exist_ok=True)
             for n, p in f["files"].items(): shutil.copy(p, out / n)
-            o = {k: f[k] for k in ("id", "state", "candidate", "candidate_ok", "note", "ship") if k in f} | dict(files=sorted(f["files"]), out=str(out))
+            o = {k: f[k] for k in ("id", "state", "candidate", "candidate_ok", "note", "ship", "audio") if k in f} | dict(files=sorted(f["files"]), out=str(out))
         if any(y.get("state") in ("rejected", "error") for y in (o if isinstance(o, list) else [o])) and not (x.cmd == "fetch" and (x.allow_rejected or f["candidate_ok"])): code = 1
     except core.Refused as e: o, code = dict(refused=e.code, problems=e.problems), 2
     except (json.JSONDecodeError, OSError) as e: o, code = dict(refused="bad_input", problems=[f"{type(e).__name__}: {e}"]), 2

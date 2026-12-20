@@ -91,7 +91,7 @@ async def h_file(q):
 
 
 # ---- MCP ----
-mcp = MCPServer("asset-factory", instructions="These tools never read, write or run anything on your computer; they only talk to the picture factory, and each token sees only its own jobs. Makes still game pictures (terrain tiles, buildings, units, icons) in one fixed art style and returns transparent PNGs. Call asset_kinds first: it returns the guide for requests. Then asset_preview (free), asset_submit, asset_wait until done, asset_fetch, and look at the sheet yourself before using a picture.")
+mcp = MCPServer("asset-factory", instructions="These tools never read, write or run anything on your computer; they only talk to the asset factory, and each token sees only its own jobs. Makes still game pictures (terrain tiles, buildings, units, icons) in one fixed art style and returns transparent PNGs, and instrumental game music (loops and jingles) as OGG and WAV. Call asset_kinds first: it returns the guide for requests. Then asset_preview (free, pictures only), asset_submit, asset_wait until done, asset_fetch, and look at the sheet yourself before using a picture or a piece of music.")
 
 
 READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
@@ -127,7 +127,7 @@ async def asset_preview(c, request: dict):
 
 @functools.partial(tool, notes=ORDER)
 async def asset_submit(c, request: dict):
-    """Order one picture. Returns the job id at once; then call asset_wait. Submit all the pictures you need, then wait for them together. Sending the same request again returns the same job."""
+    """Order one picture or one piece of music. Returns the job id at once; then call asset_wait. Submit all the pictures you need, then wait for them together. Sending the same request again returns the same job."""
     return await run(c, "submit", "", sv.submit, c, request)
 
 
@@ -145,7 +145,7 @@ async def asset_wait(c, ids: list[str], seconds: int = 45):
 
 @tool
 async def asset_fetch(c, id: str, candidate: int | None = None, allow_rejected: bool = False, civ_rgb: list[int] | None = None, tile_rgb: list[int] | None = None, ship: dict | None = None):
-    """Finished pictures. Shows the sheet with all candidates and gives download URLs for the files (save them with curl; the URLs need no token and work for 30 minutes). `candidate`: take another one than the best. `civ_rgb` [r,g,b]: also a copy recolored for one side. `tile_rgb`: also a sample at real size on a tile of that color. `ship` {"long_side": px, "max_kb": 80}: also image_ship.png, the file to put into the game: empty margin cut, long side scaled, under max_kb; the answer's `ship` says its anchor and how it was made smaller."""
+    """Finished pictures or music. Shows the sheet with all candidates and gives download URLs for the files (save them with curl; the URLs need no token and work for 30 minutes). For music the files are music.ogg (loop tags inside) and music.wav, and the answer's `audio` gives the loop points; the options below are for pictures only. `candidate`: take another one than the best. `civ_rgb` [r,g,b]: also a copy recolored for one side. `tile_rgb`: also a sample at real size on a tile of that color. `ship` {"long_side": px, "max_kb": 80}: also image_ship.png, the file to put into the game: empty margin cut, long side scaled, under max_kb; the answer's `ship` says its anchor and how it was made smaller."""
     o, f = await run(c, "fetch", id if id.isascii() and len(id) < 30 and id.isprintable() else "?", sv.fetch, c, id, candidate, allow_rejected, civ_rgb, tile_rgb, ship)
     return (o, *[small(f[n]) for n in ("sheet.png", "on_tile.png") if n in f])
 

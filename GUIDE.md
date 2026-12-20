@@ -1,6 +1,6 @@
 # Asset factory
 
-Ask for a still game picture in JSON, get a transparent PNG in one fixed art style (medieval illuminated manuscript, seen from the front at 35 degrees downward). The factory runs on another computer: it never sees your files, and you never see its files.
+Ask for a still game picture in JSON, get a transparent PNG in one fixed art style (medieval illuminated manuscript, seen from the front at 35 degrees downward). It also makes instrumental game music: see **Music** at the end. The factory runs on another computer: it never sees your files, and you never see its files.
 
 One job works for 1-3 minutes, after the jobs `ahead` of it. Jobs from several callers are done one after another. The order of work is always: preview (free), submit, wait, fetch, **look**, revise if needed.
 
@@ -71,4 +71,34 @@ A rejected job or candidate gives only `sheet.png`, for looking, unless you set 
 
 **Recoloring.** Easiest: call fetch once per side with `civ_rgb` and save `image_civ.png` each time; all sides then come from one picture and match. Look at each result: `civ_mask.png` is approximate. It can include skin or wood, and it can miss a piece of roof that is enclosed by another part. The result is darker than the color you give, because the shading is kept. To recolor in code instead, change only pixels that are in the mask **and** reddish: `v = max(r,g,b)/215; new = civ_rgb * v` (clip to 255). Ask for "no red except the cloth" in `description`. Do not order one picture per side.
 
-It cannot make: animation, 3D models, sound, video.
+## Music
+
+`kind: "music"` makes instrumental music with ACE-Step 1.5 (MIT; the model card allows commercial use of what it makes): background music that loops, or a short jingle that plays once. No vocals, no sound effects. One job takes about 15-40 seconds per candidate. There is no preview.
+
+```json
+{"kind": "music", "name": "battle_theme",
+ "description": "ancient war battle music for a strategy game, tense, war drums, brass horns, driving percussion",
+ "seconds": 60, "bpm": 132, "key": "A minor", "candidates": 2}
+```
+
+| field | meaning |
+|---|---|
+| `description` | English tags, 8-600 letters: genre, instruments, mood, setting. Tags work better than sentences. "instrumental, no vocals" is added for you |
+| `seconds` | 5-120, default 60: the length that is generated. The file you get is shorter: the silent end and the part that does not fit whole bars are cut |
+| `bpm` | 40-200, default 100. The music comes out 1-3% off; the measured tempo is in the answer |
+| `key` | e.g. `"D minor"`, `"F# major"` (default `"C major"`). The list is `music_keys` in `asset_kinds` |
+| `time_signature` | beats per bar: 2, 3, 4 (default) or 6 |
+| `loop` | true (default): background music that repeats. false: a jingle that plays once (only the silence is cut and the end faded) |
+| `vary` | how the candidates differ. `"sound"` (default): one structure (melody, chords, form), different sound and detail. `"structure"`: each candidate is a different piece |
+| `loudness_lufs` | -30 to -10, default -18. Every file is leveled to it, with peaks kept under -1 dBFS |
+| `candidates`, `max_rounds`, `seed` | 2, 2 and 1 by default. Same request, same seed = the same music, sample for sample. `seed` picks the structure; to hear another piece, revise with another `seed` |
+
+**Checks.** The factory cannot hear whether it is good or matches the tags. It checks only: `not_silent`; for loops `tempo` (measured within 4% of `bpm`), `loop_seam` (the bar after the loop end sounds like the loop start: similarity 0.75 or more, level within 3 dB), and `length` (at least 40% of `seconds` is left). The best candidate is the one with the fewest failed checks, then the longest.
+
+**Files.** `music.ogg` (Ogg Opus, 48 kHz stereo, 128 kbps) and `music.wav` (16-bit PCM, the same audio), `sheet.png` (the waveform of each candidate on one time scale; the shaded part is the loop, ticks are bars), `manifest.json`. The answer's `audio` has `loop_start` and `loop_length` in samples at 48 kHz (and in seconds as `loop_start_s`, `loop_length_s`), `bars`, `bpm_measured`, `lufs`, `peak_dbfs`. The OGG also carries them as the tags `LOOPSTART` and `LOOPLENGTH`.
+
+**Playing a loop.** The file is: an intro (`loop_start` samples; can be 0), then the loop, and nothing after it. Play from the start; when the end is reached, continue at `loop_start`. With the Web Audio API: `source.loop = true; source.loopStart = loop_start_s; source.loopEnd = loop_start_s + loop_length_s`. A player that only repeats the whole file works too when `loop_start` is 0. An `<audio loop>` element leaves a short gap; use Web Audio. Use the numbers from the answer or the manifest; a browser cannot read the OGG tags. Safari plays Ogg Opus only in recent versions; convert `music.wav` yourself if you need another format.
+
+**Listen before shipping**, or have a person listen: nobody at the factory listened. Things to listen for: instruments and mood as asked, no voice, no click or jump at the loop point.
+
+It cannot make: animation, 3D models, sound effects, songs with vocals, video.

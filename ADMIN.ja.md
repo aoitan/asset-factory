@@ -23,7 +23,7 @@
 
 Windows、NVIDIAのGPU（12GB程度）、Tailscaleが前提。
 
-1. ComfyUIのportable版を置き、[config.py](factory/config.py) の `MODELS` にある3つのモデルを入れる。Ollamaを入れ、`vlm` のモデルを取り込む。
+1. ComfyUIのportable版（0.39以降）を置き、[config.py](factory/config.py) の `MODELS` にある3つのモデルを入れる。音楽を作るなら `MUSIC_MODELS` の ACE-Step 1.5 turbo 一式（約10GB、[README.md](README.md) に取得元）も入れる。Ollamaを入れ、`vlm` のモデルを取り込む。
 2. Python 3.11で `.venv` を作り、`.venv\Scripts\pip install -r requirements.lock.txt`。
 3. [local.example.json](local.example.json) を `private\local.json` に写し、ComfyUIのフォルダ・ポート・OllamaのURLをこのPCに合わせる。環境変数 `AF_COMFY_DIR`・`AF_COMFY_PORT`・`AF_OLLAMA_URL`・`AF_VLM` でも上書きできる。
 4. `.venv\Scripts\python server.py public-url https://<このPCのTailscale名>/assets` で外から見た住所を登録し、`tailscale serve --bg --https=443 --set-path=/assets http://127.0.0.1:8200` で公開する。
