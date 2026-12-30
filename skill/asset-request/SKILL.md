@@ -1,6 +1,6 @@
 ---
 name: asset-request
-description: Get game pictures (terrain tiles, buildings, units, icons) or instrumental game music (loops, jingles) from the asset factory (MCP tools asset_*, or HTTP) by trial and error. Use whenever the game needs a new or replaced picture or piece of music.
+description: Get game pictures (terrain tiles, buildings, units, icons), instrumental game music (loops, jingles), or short sound effects (sfx) from the asset factory (MCP tools asset_*, or HTTP) by trial and error. Use whenever the game needs a new or replaced picture, piece of music, or sound effect.
 ---
 
 # Getting a usable picture from the asset factory
@@ -50,3 +50,12 @@ The factory cannot hear. You probably cannot either, so the checks and the sheet
 2. Submit with `candidates: 2`. Look at `sheet.png`: the shaded part repeats. A loop much shorter than you need, or `loop_seam`/`length` failed: revise with another `seed`; `vary: "structure"` gives different pieces to choose from.
 3. Put `music.ogg` into the game and loop it with the numbers in the answer's `audio` (`loop_start_s`, `loop_length_s`), e.g. Web Audio `loopStart`/`loopEnd`; not `<audio loop>`. Keep `music.wav`, `manifest.json` and your request in the source folder.
 4. Keep the request, so a person who dislikes it can ask for another seed.
+
+## Sound effects
+
+The factory cannot hear. You probably cannot either, so the checks and the waveform `sheet.png` are what you have; say in your report that **a person must listen** before release.
+
+1. One request per sound effect: `kind: "sfx"`, `description` in English (source, action, timbre, room/decay; e.g. `"sharp metallic sword clash hitting wooden shield, crisp dry impact"`), `seconds` (usually `0.1` to `3.0`; allowed `0.1` to `5.0`), optional `loudness_lufs` (default `-18`).
+2. Submit with `candidates: 2`. Leading silence is trimmed, the end is faded out, and loudness is leveled automatically with peaks at or below `-1 dBFS`.
+3. Look at `sheet.png`: cyan line = 20 ms onset limit, yellow line = asked length. If `onset`, `length`, `not_silent`, or `peak` fails (or the envelope looks wrong), revise with another `seed` or tighten `description` / `seconds`.
+4. Put `sfx.ogg` into the game (Web Audio `AudioBuffer` decoded at load time works best for zero-latency playback) and keep `sfx.wav`, `manifest.json` (which records the Stable Audio 3 Small-SFX license note and that nobody listened), and your request in the source folder.

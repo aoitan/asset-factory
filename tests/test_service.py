@@ -26,6 +26,13 @@ class Case(unittest.TestCase):
             tok = o["files"][name].split("/v1/files/")[1].split("/")[0]; self.assertEqual(sv.opened(tok, name), files[name].resolve()); self.assertIsNone(sv.opened(tok, "music.mp3"))
         self.refuse("not_found", sv.fetch, "pc-x", a); self.assertIn("music", sv.kinds()["kinds"]); self.assertIn("D minor", sv.kinds()["music_keys"])
 
+    def test_sfx_downloads(self):
+        a = sv.submit("pc-s", dict(test_core.SFX, seed=7))["id"]; test_core.finish_sfx(a); o, files = sv.fetch("pc-s", a)
+        self.assertEqual(set(o["files"]), {"sheet.png", "sfx.ogg", "sfx.wav", "manifest.json"}); self.assertIn("onset_ms", o["audio"])
+        for name in ("sfx.ogg", "sfx.wav"):
+            tok = o["files"][name].split("/v1/files/")[1].split("/")[0]; self.assertEqual(sv.opened(tok, name), files[name].resolve()); self.assertIsNone(sv.opened(tok, "sfx.mp3"))
+        self.refuse("not_found", sv.fetch, "pc-x", a); self.assertIn("sfx", sv.kinds()["kinds"]); self.assertNotIn("sound effect", sv.kinds()["cannot"])
+
     def test_limits(self):
         for n in range(sv.MAX_OPEN): sv.submit("busy", dict(W, seed=100 + n))
         self.refuse("too_many_jobs", sv.submit, "busy", dict(W, seed=99)); sv.submit("calm", dict(W, seed=99))

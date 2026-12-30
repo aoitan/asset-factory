@@ -2,7 +2,7 @@
 import sys, pathlib, tempfile, json, unittest; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import numpy as np, warnings; warnings.simplefilter("ignore", ResourceWarning)
 from PIL import Image
-from factory import core, image, audio
+from factory import core, image, audio, gen
 T = pathlib.Path(tempfile.mkdtemp()); SRC = core.JOBS; core.JOBS = T / "jobs"; core.JOBS.mkdir(); core.ROOT = T; core.wake = lambda: None
 WELL = json.loads((pathlib.Path(__file__).parent / "well.json").read_text(encoding="utf8"))
 
@@ -39,6 +39,31 @@ def finish_music(i, oks=(True, False)):
     best = allc[0]
     for e in ("ogg", "wav"): (d / f"music.{e}").write_bytes((d / f"cand_1.{e}").read_bytes())
     core.write(d / "manifest.json", core.music_manifest(d, r, allc, best)); core.sheet_music(d, r, allc, 1)
+    s = core.read(d / "status.json"); s.update(state="accepted" if oks[0] else "rejected", best=1); core.write(d / "status.json", s)
+
+
+SFX = dict(kind="sfx", name="melee_hit", description="sharp metallic sword clash hitting wooden shield, crisp dry impact", seconds=0.4)
+
+
+def hit(dur=0.35, lead=0.05, tail=0.2, freq=180, amp=0.5, seed=0):
+    """前後に無音のある短い打撃音。合成テスト用"""
+    sr = audio.SR; n_lead = int(lead * sr); n_dur = int(dur * sr); n_tail = int(tail * sr)
+    tt = np.arange(n_dur) / sr; rng = np.random.default_rng(seed)
+    body = (0.7 * np.sin(2 * np.pi * freq * tt) + 0.3 * rng.standard_normal(n_dur)) * np.exp(-tt / max(dur * 0.25, 0.03))
+    x = np.concatenate([np.zeros(n_lead), body, np.zeros(n_tail)]).astype(np.float32) * amp
+    return np.stack([x, x])
+
+
+def finish_sfx(i, oks=(True, False)):
+    """作り終えた状態の効果音の依頼を、GPUなしで作る"""
+    d = core.jp(i); r = core.read(d / "request.json"); allc = []
+    for n, ok in enumerate(oks, 1):
+        y, info, checks = audio.process_sfx(hit(dur=0.35 + 0.05 * n), r)
+        x = dict(n=n, seed=1000 + r["seed"] * 100 + n, round=1, ok=ok, checks=checks if ok else checks + [dict(check="onset", ok=False, detail="late", hint="")], audio=info); allc.append(x)
+        (d / f"cand_{n}.ogg").write_bytes(audio.ogg_bytes(y, dict(TITLE=r["name"]))); (d / f"cand_{n}.wav").write_bytes(audio.wav_bytes(y))
+    best = allc[0]
+    for e in ("ogg", "wav"): (d / f"sfx.{e}").write_bytes((d / f"cand_1.{e}").read_bytes())
+    core.write(d / "manifest.json", core.sfx_manifest(d, r, allc, best)); core.sheet_sfx(d, r, allc, 1)
     s = core.read(d / "status.json"); s.update(state="accepted" if oks[0] else "rejected", best=1); core.write(d / "status.json", s)
 
 
@@ -95,7 +120,8 @@ class Case(unittest.TestCase):
         r = core.normalize(dict(MUSIC)); self.assertEqual((r["loop"], r["vary"], r["time_signature"], r["candidates"], r["loudness_lufs"]), (True, "sound", 4, 2, -18))
         for b in (dict(MUSIC, seconds=200), dict(MUSIC, seconds=30.5), dict(MUSIC, bpm=10), dict(MUSIC, key="H major"), dict(MUSIC, time_signature="4"), dict(MUSIC, loop="yes"), dict(MUSIC, vary="x"), dict(MUSIC, loudness_lufs=0),
                   dict(MUSIC, size_px=40), dict(MUSIC, shape={}), dict(MUSIC, description="x"), dict(MUSIC, name="a b"), dict(MUSIC, loudness_lufs=True)): self.refuse("invalid_request", core.submit, b)
-        for b in (dict(MUSIC, description="sfx for a button click"), dict(MUSIC, description="sound effect of a sword"), dict(MUSIC, lyrics="la la la")): self.refuse("unsupported", core.submit, b)
+        for b in (dict(MUSIC, description="sfx for a button click"), dict(MUSIC, description="sound effect of a sword")): self.refuse("invalid_request", core.submit, b)
+        self.refuse("unsupported", core.submit, dict(MUSIC, lyrics="la la la"))
         core.normalize(dict(MUSIC, description="animated lively tune for the movie-like intro frames"))   # 絵の断り文句は音楽には当てない
         core.normalize(dict(WELL, description="a music hall with a round stone well"))                     # 絵の説明に music があってもよい
         self.refuse("no_shape", core.preview, dict(MUSIC)); self.assertIn("music", core.KINDS)
@@ -124,6 +150,98 @@ class Case(unittest.TestCase):
         for k in (dict(civ_rgb=[1, 2, 3]), dict(tile_rgb=[1, 2, 3]), dict(ship=dict(long_side=100))): self.refuse("invalid_request", core.fetch, i, **k)
         n = core.revise(i, {"seed": 81, "vary": "structure"})["id"]; q = core.read(core.jp(n) / "request.json"); self.assertEqual((q["seed"], q["vary"], q["bpm"]), (81, "structure", 120))
         self.refuse("invalid_request", core.revise, i, {"edit": "louder drums"})
+
+    def test_sfx_requests(self):
+        r = core.normalize(dict(SFX)); self.assertEqual((r["seconds"], r["loudness_lufs"], r["candidates"], r["max_rounds"], r["seed"]), (0.4, -18, 2, 2, 1))
+        self.assertEqual(core.normalize(dict(SFX, seconds=0.1))["seconds"], 0.1)
+        self.assertEqual(core.normalize(dict(SFX, seconds=5.0))["seconds"], 5.0)
+        self.assertEqual(core.normalize(dict(SFX, seconds=1))["seconds"], 1)
+        self.assertIn("sfx", core.KINDS); self.assertNotIn("sound effect", core.UNSUPPORTED)
+        for b in (dict(SFX, seconds=0.05), dict(SFX, seconds=5.1), dict(SFX, seconds=True), dict(SFX, seconds="0.4"), dict(SFX, loudness_lufs=0), dict(SFX, loudness_lufs=True),
+                  dict(SFX, bpm=120), dict(SFX, key="D minor"), dict(SFX, size_px=40), dict(SFX, shape={}), dict(SFX, description="short"), dict(SFX, name="a b")): self.refuse("invalid_request", core.submit, b)
+        self.refuse("unsupported", core.submit, dict(SFX, lyrics="la la la"))
+        core.normalize(dict(SFX, description="animated cartoon spring boing sound effect for a movie scene"))
+        self.refuse("no_shape", core.preview, dict(SFX))
+
+    def test_sfx_workflow(self):
+        r = core.normalize(dict(SFX, seconds=0.4)); g = gen.sfx(r, 1234)
+        self.assertEqual(g["1"]["class_type"], "CheckpointLoaderSimple")
+        self.assertEqual(g["1"]["inputs"]["ckpt_name"], "stable_audio_3_small_sfx.safetensors")
+        self.assertEqual(g["2"]["inputs"]["clip_name"], "t5gemma_b_b_ul2.safetensors")
+        self.assertTrue(g["3"]["inputs"]["text"].startswith("TrackType: SFX, "))
+        self.assertEqual(g["5"]["class_type"], "ConditioningStableAudio")
+        self.assertEqual(g["5"]["inputs"]["seconds_total"], 1.0)
+        self.assertEqual(g["6"]["inputs"]["seconds"], 3.0)
+        self.assertEqual(g["7"]["inputs"]["model"], ["1", 0])
+        self.assertEqual(g["7"]["inputs"]["positive"], ["5", 0])
+        self.assertEqual(g["7"]["inputs"]["negative"], ["5", 1])
+        self.assertEqual(g["7"]["inputs"]["sampler_name"], "lcm")
+        self.assertEqual(g["8"]["inputs"]["vae"], ["1", 2])
+        self.assertEqual(g["9"]["class_type"], "SaveAudio")
+        self.assertNotIn("ModelComputeDtype", [nd["class_type"] for nd in g.values()])
+        self.assertNotIn("VAEComputeDtype", [nd["class_type"] for nd in g.values()])
+        r2 = core.normalize(dict(SFX, description="TrackType: SFX, heavy drum impact hit", seconds=2.0)); g2 = gen.sfx(r2, 5678)
+        self.assertFalse(g2["3"]["inputs"]["text"].startswith("TrackType: SFX, TrackType:"))
+        self.assertEqual(g2["5"]["inputs"]["seconds_total"], 2.0)
+        self.assertEqual(g2["6"]["inputs"]["seconds"], 3.0)
+        r3 = core.normalize(dict(SFX, seconds=3.0)); g3 = gen.sfx(r3, 9012)
+        self.assertEqual(g3["5"]["inputs"]["seconds_total"], 3.0)
+        self.assertEqual(g3["6"]["inputs"]["seconds"], 4.0)
+
+    def test_sfx_process(self):
+        import av, io
+        r = core.normalize(dict(SFX, seconds=0.4))
+        y, info, checks = audio.process_sfx(hit(dur=0.35, lead=0.1, tail=0.2), r)
+        self.assertEqual([c["check"] for c in checks], ["valid_signal", "not_silent", "onset", "length", "peak"])
+        self.assertTrue(all(c["ok"] for c in checks), checks)
+        self.assertLessEqual(info["onset_ms"], 20.0); self.assertLessEqual(info["peak_dbfs"], -1.0)
+        self.assertAlmostEqual(info["lufs"], -18.0, delta=1.0)
+        # 3.0秒バッファ内の0.1秒極短SEでも5検品が通り、音量揃えが効く
+        rs = core.normalize(dict(SFX, seconds=0.1))
+        ys, infos, cs = audio.process_sfx(hit(dur=0.1, lead=0.2, tail=2.7, amp=0.2), rs)
+        self.assertTrue(all(c["ok"] for c in cs), cs); self.assertGreater(infos["lufs"], -30.0); self.assertLessEqual(infos["peak_dbfs"], -1.0)
+        # 無音・一定 DC・微小ノイズ付き破損 DC・NaN -> valid_signal と not_silent がともに不合格
+        rng_bad = np.random.default_rng(42)
+        for bad_raw in (
+            np.zeros((2, int(0.5 * audio.SR)), np.float32),
+            np.full((2, int(0.5 * audio.SR)), -1.0, np.float32),
+            (-1.0 + rng_bad.standard_normal((2, int(0.5 * audio.SR))) * 3e-6).astype(np.float32),
+            np.full((2, int(0.5 * audio.SR)), np.nan, np.float32),
+        ):
+            _, _, c_bad = audio.process_sfx(bad_raw, r)
+            self.assertFalse(next(c for c in c_bad if c["check"] == "valid_signal")["ok"])
+            self.assertFalse(next(c for c in c_bad if c["check"] == "not_silent")["ok"])
+        # 20ms超の弱いノイズ後に鳴る -> onset 不合格
+        sr = audio.SR; pre_n = int(0.05 * sr); rng = np.random.default_rng(7)
+        weak = (rng.standard_normal(pre_n) * 0.025).astype(np.float32)  # 約 -32 dB: audible_sfx (-35 dB閾値) に残るが onset_ms (-25 dB閾値) より低い
+        main_n = int(0.3 * sr); tt = np.arange(main_n) / sr
+        main = (np.sin(2 * np.pi * 300 * tt) * np.exp(-tt / 0.1) * 0.8).astype(np.float32)
+        slow = np.stack([np.concatenate([weak, main]), np.concatenate([weak, main])])
+        _, i_slow, c_slow = audio.process_sfx(slow, r)
+        self.assertGreater(i_slow["onset_ms"], 20.0); self.assertFalse(next(c for c in c_slow if c["check"] == "onset")["ok"])
+        # 長さが大きく外れる -> length 不合格
+        _, _, c_len = audio.process_sfx(hit(dur=2.5, lead=0.0, tail=0.0), r)
+        self.assertFalse(next(c for c in c_len if c["check"] == "length")["ok"])
+        # 過大入力 -> ピークが -1 dBFS 以下に抑えられる
+        _, i_loud, c_loud = audio.process_sfx(hit(dur=0.35, lead=0.0, tail=0.0, amp=10.0), r)
+        self.assertLessEqual(i_loud["peak_dbfs"], -1.0); self.assertTrue(next(c for c in c_loud if c["check"] == "peak")["ok"])
+        # OGG/WAV 往復
+        o = audio.ogg_bytes(y, dict(TITLE="melee_hit")); c = av.open(io.BytesIO(o))
+        self.assertEqual(sum(f.samples for f in c.decode(audio=0)), y.shape[1]); c.close()
+        self.assertEqual(audio.load(io.BytesIO(audio.wav_bytes(y))).shape, y.shape)
+
+    def test_sfx_fetch(self):
+        i = core.submit(dict(SFX, seed=90))["id"]; self.refuse("not_ready", core.fetch, i); finish_sfx(i); a = core.fetch(i)
+        self.assertEqual(set(a["files"]), {"sheet.png", "sfx.ogg", "sfx.wav", "manifest.json"})
+        self.assertIn("onset_ms", a["audio"]); self.assertIn("Stability AI Community License", a["manifest"]["license_note"])
+        self.assertIn("Nobody has listened", a["manifest"]["license_note"])
+        b = core.fetch(i, 2); self.assertNotIn("sfx.ogg", b["files"])
+        c = core.fetch(i, 2, allow_rejected=True); self.assertTrue(c["manifest"]["verdict"].startswith("REJECTED"))
+        self.assertEqual(core.fetch(i)["manifest"]["best"], 1)
+        for k in (dict(civ_rgb=[1, 2, 3]), dict(tile_rgb=[1, 2, 3]), dict(ship=dict(long_side=100))): self.refuse("invalid_request", core.fetch, i, **k)
+        n = core.revise(i, {"seed": 91, "seconds": 0.7})["id"]; q = core.read(core.jp(n) / "request.json")
+        self.assertEqual((q["seed"], q["seconds"]), (91, 0.7))
+        self.refuse("invalid_request", core.revise, i, {"edit": "sharper impact"})
 
 class Old(unittest.TestCase):
     def test_same_delivery_as_before(self):

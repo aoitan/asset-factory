@@ -1,6 +1,6 @@
 # Asset factory
 
-Ask for a still game picture in JSON, get a transparent PNG in one fixed art style (medieval illuminated manuscript, seen from the front at 35 degrees downward). It also makes instrumental game music: see **Music** at the end. The factory runs on another computer: it never sees your files, and you never see its files.
+Ask for a still game picture in JSON, get a transparent PNG in one fixed art style (medieval illuminated manuscript, seen from the front at 35 degrees downward). It also makes instrumental game music (**Music**) and short sound effects (**Sound effects**): see the end of this guide. The factory runs on another computer: it never sees your files, and you never see its files.
 
 One job works for 1-3 minutes, after the jobs `ahead` of it. Jobs from several callers are done one after another. The order of work is always: preview (free), submit, wait, fetch, **look**, revise if needed.
 
@@ -101,4 +101,29 @@ A rejected job or candidate gives only `sheet.png`, for looking, unless you set 
 
 **Listen before shipping**, or have a person listen: nobody at the factory listened. Things to listen for: instruments and mood as asked, no voice, no click or jump at the loop point.
 
-It cannot make: animation, 3D models, sound effects, songs with vocals, video.
+## Sound effects
+
+`kind: "sfx"` makes a short sound effect (0.1 to 5 seconds) with Stable Audio 3 Small-SFX (Stability AI Community License: free for commercial use under $1M annual revenue, registration required; outputs are owned by the user) and T5Gemma (Gemma Terms of Use). There is no preview.
+
+```json
+{"kind": "sfx", "name": "melee_hit",
+ "description": "sharp metallic sword clash hitting wooden shield, punchy short impact, crisp dry recording, no reverb tail",
+ "seconds": 0.4, "candidates": 2}
+```
+
+| field | meaning |
+|---|---|
+| `description` | English description or tags, 8-600 letters: sound source, action, timbre, room/decay. `"TrackType: SFX, "` is added for you unless already present |
+| `seconds` | 0.1-5.0, default 1.0: target length. Typical game SE are 0.1-3.0 seconds |
+| `loudness_lufs` | -30 to -10, default -18. Every file is leveled to it (using a short-sound loudness measure), with peaks kept under -1 dBFS |
+| `candidates`, `max_rounds`, `seed` | 2, 2 and 1 by default. Same request, same seed = same audio |
+
+**Post-processing.** Leading silence is trimmed (leaving 3 ms for a clean attack and a 2 ms fade-in), the tail gets a short fade-out, and loudness is leveled across all sound effects with peaks limited to -1.0 dBFS.
+
+**Checks.** The factory cannot hear whether the sound matches the prompt. It checks only: `valid_signal` (raw waveform is finite and not flat/silent before trimming), `not_silent` (above -45 LUFS before leveling), `onset` (starts within 20 ms of the beginning), `length` (stays near the requested `seconds`), and `peak` (-1.0 dBFS or lower). The best candidate has the fewest failed checks, then length closest to `seconds`.
+
+**Files.** `sfx.ogg` (Ogg Opus, 48 kHz stereo, 128 kbps), `sfx.wav` (16-bit PCM, the same audio), `sheet.png` (waveform of each candidate on one time scale; cyan line = 20 ms onset limit, yellow line = asked length), and `manifest.json` (checks, measurements, model names, license note).
+
+**Listen before shipping**, or have a person listen: nobody at the factory listened. Things to listen for: matches the game action, crisp attack with no unwanted tail or rumble, no harsh distortion.
+
+It cannot make: animation, 3D models, songs with vocals, video.

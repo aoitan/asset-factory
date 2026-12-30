@@ -14,3 +14,4 @@ GPU_LOCK = pathlib.Path(_lk).expanduser() if _lk else ROOT / "work/gpu.lock"   #
 NEED_FREE_MIB, GPU_WAIT_S, IDLE_S, JOB_LIMIT_S = 10800, int(os.environ.get("AF_GPU_WAIT", 1800)), 45, 900
 MODELS = [dict(name="Z-Image Turbo INT8", license="Apache-2.0"), dict(name="Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite", license="Apache-2.0"), dict(name="FLUX.2 klein 4B fp8", license="Apache-2.0")]
 MUSIC_MODELS = [dict(name="ACE-Step 1.5 turbo (acestep_v1.5_turbo)", license="MIT"), dict(name="ACE-Step 1.5 text encoder and LM (qwen_0.6b_ace15, qwen_1.7b_ace15)", license="MIT"), dict(name="ACE-Step 1.5 VAE (ace_1.5_vae)", license="MIT")]
+SFX_MODELS = [dict(name="Stable Audio 3 Small-SFX (stable_audio_3_small_sfx)", license="Stability AI Community License (free commercial use under $1M annual revenue; registration required)"), dict(name="T5Gemma text encoder (t5gemma_b_b_ul2)", license="Gemma Terms of Use")]
